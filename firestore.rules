@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlayerProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.bowType is string && data.bowType in ['RECURVE', 'COMPOUND', 'BAREBOW', 'TRADITIONAL'] &&
+        data.clubOrNote is string && data.clubOrNote.size() <= 120;
+    }
+
+    function isValidArcheryRound(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        (!('playerId' in data) || (data.playerId is string && data.playerId.size() <= 128)) &&
+        (!('playerName' in data) || (data.playerName is string && data.playerName.size() <= 60)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.roundType is string && data.roundType in ['INDOOR_18M', 'OUTDOOR_70M', 'OUTDOOR_50M', 'TRAINING', 'CUSTOM'] &&
+        data.distanceMeters is int && data.distanceMeters >= 1 && data.distanceMeters <= 150 &&
+        data.targetFace is string && data.targetFace in ['FULL_10_RING', 'INNER_5_RING', 'THREE_SPOT'] &&
+        data.arrowsPerEnd is int && data.arrowsPerEnd >= 1 && data.arrowsPerEnd <= 12 &&
+        data.totalEnds is int && data.totalEnds >= 1 && data.totalEnds <= 36 &&
+        data.endsCount is int && data.endsCount >= 0 && data.endsCount <= 36 &&
+        data.arrowsCount is int && data.arrowsCount >= 0 && data.arrowsCount <= 432 &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 4320 &&
+        data.xCount is int && data.xCount >= 0 && data.xCount <= 432 &&
+        data.tenCount is int && data.tenCount >= 0 && data.tenCount <= 432 &&
+        data.missCount is int && data.missCount >= 0 && data.missCount <= 432 &&
+        data.averageArrow is number && data.averageArrow >= 0 && data.averageArrow <= 10 &&
+        data.weather is string && data.weather in ['CALM', 'LIGHT_WIND', 'STRONG_WIND', 'INDOOR'] &&
+        data.bowName is string && data.bowName.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.endsScores is list && data.endsScores.size() <= 36 &&
+          (data.endsScores.size() == 0 || data.endsScores[0] is string) &&
+        data.arrowHits is list && data.arrowHits.size() <= 432 &&
+          (data.arrowHits.size() == 0 || data.arrowHits[0] is string);
+    }
+
+    function isValidBowProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.bowType is string && data.bowType in ['RECURVE', 'COMPOUND', 'BAREBOW', 'TRADITIONAL'] &&
+        data.drawWeightLbs is number && data.drawWeightLbs >= 0 && data.drawWeightLbs <= 120 &&
+        data.drawLengthIn is number && data.drawLengthIn >= 0 && data.drawLengthIn <= 40 &&
+        data.arrowSpec is string && data.arrowSpec.size() <= 80 &&
+        data.braceHeight is string && data.braceHeight.size() <= 30 &&
+        data.tillerNote is string && data.tillerNote.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 250 &&
+        data.active is bool;
+    }
+
+    function isValidSightMark(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.bowId is string && data.bowId.size() <= 128 &&
+        data.bowName is string && data.bowName.size() <= 60 &&
+        data.distanceMeters is int && data.distanceMeters >= 1 && data.distanceMeters <= 150 &&
+        data.elevation is string && data.elevation.size() >= 1 && data.elevation.size() <= 30 &&
+        data.windage is string && data.windage.size() <= 30 &&
+        data.notes is string && data.notes.size() <= 150;
+    }
+
+    match /users/{userId}/players/{playerId} {
+      allow get: if isOwner(userId) && isValidId(playerId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(playerId) &&
+        incoming().keys().hasAll(['userId', 'name', 'bowType', 'clubOrNote', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'bowType', 'clubOrNote', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidPlayerProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(playerId) &&
+        isValidPlayerProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bowType', 'clubOrNote', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(playerId);
+    }
+
+    match /users/{userId}/rounds/{roundId} {
+      allow get: if isOwner(userId) && isValidId(roundId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(roundId) &&
+        incoming().keys().hasAll(['userId', 'title', 'roundType', 'distanceMeters', 'targetFace', 'arrowsPerEnd', 'totalEnds', 'endsCount', 'arrowsCount', 'totalScore', 'xCount', 'tenCount', 'missCount', 'averageArrow', 'weather', 'bowName', 'notes', 'endsScores', 'arrowHits', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'playerId', 'playerName', 'title', 'roundType', 'distanceMeters', 'targetFace', 'arrowsPerEnd', 'totalEnds', 'endsCount', 'arrowsCount', 'totalScore', 'xCount', 'tenCount', 'missCount', 'averageArrow', 'weather', 'bowName', 'notes', 'endsScores', 'arrowHits', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidArcheryRound(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(roundId) &&
+        isValidArcheryRound(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['playerId', 'playerName', 'title', 'roundType', 'distanceMeters', 'targetFace', 'arrowsPerEnd', 'totalEnds', 'endsCount', 'arrowsCount', 'totalScore', 'xCount', 'tenCount', 'missCount', 'averageArrow', 'weather', 'bowName', 'notes', 'endsScores', 'arrowHits', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(roundId);
+    }
+
+    match /users/{userId}/bows/{bowId} {
+      allow get: if isOwner(userId) && isValidId(bowId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(bowId) &&
+        incoming().keys().hasAll(['userId', 'name', 'bowType', 'drawWeightLbs', 'drawLengthIn', 'arrowSpec', 'braceHeight', 'tillerNote', 'notes', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'bowType', 'drawWeightLbs', 'drawLengthIn', 'arrowSpec', 'braceHeight', 'tillerNote', 'notes', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidBowProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(bowId) &&
+        isValidBowProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bowType', 'drawWeightLbs', 'drawLengthIn', 'arrowSpec', 'braceHeight', 'tillerNote', 'notes', 'active', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(bowId);
+    }
+
+    match /users/{userId}/sightMarks/{markId} {
+      allow get: if isOwner(userId) && isValidId(markId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(markId) &&
+        incoming().keys().hasAll(['userId', 'bowId', 'bowName', 'distanceMeters', 'elevation', 'windage', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'bowId', 'bowName', 'distanceMeters', 'elevation', 'windage', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidSightMark(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(markId) &&
+        isValidSightMark(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['bowId', 'bowName', 'distanceMeters', 'elevation', 'windage', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(markId);
+    }
+  }
+}

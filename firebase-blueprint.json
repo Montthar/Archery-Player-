@@ -1,0 +1,319 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Individual archer profile allowing multi-player score tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Player display name."
+        },
+        "bowType": {
+          "type": "string",
+          "enum": ["RECURVE", "COMPOUND", "BAREBOW", "TRADITIONAL"],
+          "description": "Preferred bow division."
+        },
+        "clubOrNote": {
+          "type": "string",
+          "description": "Optional club name, category, or player note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "bowType",
+        "clubOrNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArcheryRound": {
+      "title": "ArcheryRound",
+      "description": "Recorded archery scoring session with ends, arrow totals, X/10 counts, optional player reference, and target impact coordinates.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Optional PlayerProfile document ID."
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Optional denormalized player name."
+        },
+        "title": {
+          "type": "string",
+          "description": "Round display title."
+        },
+        "roundType": {
+          "type": "string",
+          "enum": ["INDOOR_18M", "OUTDOOR_70M", "OUTDOOR_50M", "TRAINING", "CUSTOM"],
+          "description": "Preset or custom archery round format."
+        },
+        "distanceMeters": {
+          "type": "integer",
+          "description": "Shooting distance in meters (1..150)."
+        },
+        "targetFace": {
+          "type": "string",
+          "enum": ["FULL_10_RING", "INNER_5_RING", "THREE_SPOT"],
+          "description": "Target face ring layout."
+        },
+        "arrowsPerEnd": {
+          "type": "integer",
+          "description": "Number of arrows shot per end (1..12)."
+        },
+        "totalEnds": {
+          "type": "integer",
+          "description": "Planned number of ends in the round (1..36)."
+        },
+        "endsCount": {
+          "type": "integer",
+          "description": "Actual number of recorded ends with arrows."
+        },
+        "arrowsCount": {
+          "type": "integer",
+          "description": "Actual total number of recorded arrows."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Cumulative score across all recorded arrows."
+        },
+        "xCount": {
+          "type": "integer",
+          "description": "Number of inner-ten X shots."
+        },
+        "tenCount": {
+          "type": "integer",
+          "description": "Number of 10s including Xs."
+        },
+        "missCount": {
+          "type": "integer",
+          "description": "Number of missed arrows (M)."
+        },
+        "averageArrow": {
+          "type": "number",
+          "description": "Average score per recorded arrow (0..10)."
+        },
+        "weather": {
+          "type": "string",
+          "enum": ["CALM", "LIGHT_WIND", "STRONG_WIND", "INDOOR"],
+          "description": "Shooting range wind or indoor condition."
+        },
+        "bowName": {
+          "type": "string",
+          "description": "Optional name of bow used in this session."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Session notes."
+        },
+        "endsScores": {
+          "type": "array",
+          "description": "Bounded list of comma-separated end arrow tokens, e.g. 'X,10,9'."
+        },
+        "arrowHits": {
+          "type": "array",
+          "description": "Bounded list of normalized target impact strings 'x,y,score'."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "roundType",
+        "distanceMeters",
+        "targetFace",
+        "arrowsPerEnd",
+        "totalEnds",
+        "endsCount",
+        "arrowsCount",
+        "totalScore",
+        "xCount",
+        "tenCount",
+        "missCount",
+        "averageArrow",
+        "weather",
+        "bowName",
+        "notes",
+        "endsScores",
+        "arrowHits",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BowProfile": {
+      "title": "BowProfile",
+      "description": "Archer's bow equipment specification and tuning notes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Bow nickname or model."
+        },
+        "bowType": {
+          "type": "string",
+          "enum": ["RECURVE", "COMPOUND", "BAREBOW", "TRADITIONAL"],
+          "description": "Bow division."
+        },
+        "drawWeightLbs": {
+          "type": "number",
+          "description": "Draw weight in pounds."
+        },
+        "drawLengthIn": {
+          "type": "number",
+          "description": "Draw length in inches."
+        },
+        "arrowSpec": {
+          "type": "string",
+          "description": "Arrow spine, shaft model, and length."
+        },
+        "braceHeight": {
+          "type": "string",
+          "description": "Brace height measurement."
+        },
+        "tillerNote": {
+          "type": "string",
+          "description": "Tiller and plunger notes."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional tuning notes."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this bow is the archer's primary active setup."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "bowType",
+        "drawWeightLbs",
+        "drawLengthIn",
+        "arrowSpec",
+        "braceHeight",
+        "tillerNote",
+        "notes",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SightMark": {
+      "title": "SightMark",
+      "description": "Recorded sight elevation and windage setting for a given distance.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "bowId": {
+          "type": "string",
+          "description": "Optional related BowProfile document ID."
+        },
+        "bowName": {
+          "type": "string",
+          "description": "Denormalized bow name label."
+        },
+        "distanceMeters": {
+          "type": "integer",
+          "description": "Target distance in meters (1..150)."
+        },
+        "elevation": {
+          "type": "string",
+          "description": "Sight elevation reading."
+        },
+        "windage": {
+          "type": "string",
+          "description": "Windage clicks or horizontal offset."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notes such as light or wind conditions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "bowId",
+        "bowName",
+        "distanceMeters",
+        "elevation",
+        "windage",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/players/{playerId}": {
+      "schema": { "$ref": "PlayerProfile" },
+      "description": "Per-user list of archery player profiles."
+    },
+    "/users/{userId}/rounds/{roundId}": {
+      "schema": { "$ref": "ArcheryRound" },
+      "description": "Per-user saved archery scoring sessions."
+    },
+    "/users/{userId}/bows/{bowId}": {
+      "schema": { "$ref": "BowProfile" },
+      "description": "Per-user bow equipment profiles."
+    },
+    "/users/{userId}/sightMarks/{markId}": {
+      "schema": { "$ref": "SightMark" },
+      "description": "Per-user sight marks by distance."
+    }
+  }
+}

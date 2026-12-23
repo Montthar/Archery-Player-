@@ -1,0 +1,403 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsMartialArts
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SportsMartialArts
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.ArcheryDatabase
+import com.example.data.ArcheryRepository
+import com.example.data.ThemeMode
+import com.example.data.ThemePreferences
+import com.example.data.UiState
+import com.example.ui.screens.EquipmentScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.PlayersHomeScreen
+import com.example.ui.screens.ScoreScreen
+import com.example.ui.screens.SettingsBottomSheet
+import com.example.ui.screens.StatsScreen
+import com.example.ui.screens.TimerScreen
+import com.example.ui.theme.ArcheryPlayerTheme
+import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.viewmodel.ArcheryViewModel
+import kotlinx.coroutines.launch
+
+enum class AppTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+) {
+    PLAYERS(R.string.tab_players, Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_players"),
+    SCORE(R.string.tab_score, Icons.Rounded.GpsFixed, Icons.Rounded.GpsFixed, "nav_score"),
+    HISTORY(R.string.tab_history, Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
+    STATS(R.string.tab_stats, Icons.Rounded.Assessment, Icons.Outlined.Assessment, "nav_stats"),
+    EQUIPMENT(R.string.tab_equipment, Icons.Rounded.SportsMartialArts, Icons.Outlined.SportsMartialArts, "nav_equipment")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val prefs = remember { ThemePreferences(applicationContext) }
+            val themeMode by prefs.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val soundEnabled by prefs.timerSoundEnabled.collectAsStateWithLifecycle(initialValue = true)
+            val vibrateEnabled by prefs.timerVibrateEnabled.collectAsStateWithLifecycle(initialValue = true)
+            val scope = rememberCoroutineScope()
+
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ArcheryPlayerTheme(darkTheme = isDark) {
+                    ArcheryAppShell(
+                        themeMode = themeMode,
+                        soundEnabled = soundEnabled,
+                        vibrateEnabled = vibrateEnabled,
+                        onThemeModeChange = { scope.launch { prefs.setThemeMode(it) } },
+                        onSoundToggle = { scope.launch { prefs.setTimerSoundEnabled(it) } },
+                        onVibrateToggle = { scope.launch { prefs.setTimerVibrateEnabled(it) } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArcheryAppShell(
+    themeMode: ThemeMode,
+    soundEnabled: Boolean,
+    vibrateEnabled: Boolean,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onSoundToggle: (Boolean) -> Unit,
+    onVibrateToggle: (Boolean) -> Unit
+) {
+    val viewModel: ArcheryViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
+                val db = ArcheryDatabase.getInstance(app)
+                ArcheryViewModel(ArcheryRepository(db.archeryDao()))
+            }
+        }
+    )
+
+    val playersState by viewModel.playersState.collectAsStateWithLifecycle()
+    val selectedPlayerId by viewModel.selectedPlayerId.collectAsStateWithLifecycle()
+    val roundsState by viewModel.roundsState.collectAsStateWithLifecycle()
+    val bowsState by viewModel.bowsState.collectAsStateWithLifecycle()
+    val sightMarksState by viewModel.sightMarksState.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val scoringMode by viewModel.scoringMode.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+
+    var currentTab by remember { mutableStateOf(AppTab.PLAYERS) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showTimerSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.snackbarMessages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    BackHandler(enabled = currentTab != AppTab.PLAYERS) {
+        currentTab = AppTab.PLAYERS
+    }
+
+    val playersList = (playersState as? UiState.Success)?.data ?: emptyList()
+    val selectedPlayer = remember(playersList, selectedPlayerId) {
+        playersList.firstOrNull { it.id == selectedPlayerId } ?: playersList.firstOrNull()
+    }
+    val bowsList = (bowsState as? UiState.Success)?.data ?: emptyList()
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 700.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_icon_bullseye_1798041050526),
+                                    contentDescription = null
+                                )
+                            }
+                            Text(
+                                text = "ARCHERY PLAYER",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { showTimerSheet = true },
+                            modifier = Modifier.testTag("open_timer_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Timer,
+                                contentDescription = stringResource(R.string.tab_timer)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { showSettingsSheet = true },
+                            modifier = Modifier.testTag("settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.cd_settings)
+                            )
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.labelRes),
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (currentTab) {
+                        AppTab.PLAYERS -> PlayersHomeScreen(
+                            playersState = playersState,
+                            roundsState = roundsState,
+                            selectedPlayerId = selectedPlayer?.id,
+                            onSelectAndScore = { player ->
+                                viewModel.selectPlayer(player)
+                                currentTab = AppTab.SCORE
+                            },
+                            onSavePlayer = { name, bowType, club, existingId ->
+                                viewModel.savePlayer(name, bowType, club, existingId)
+                            },
+                            onDeletePlayer = viewModel::deletePlayer
+                        )
+                        AppTab.SCORE -> ScoreScreen(
+                            selectedPlayer = selectedPlayer,
+                            activeSession = activeSession,
+                            scoringMode = scoringMode,
+                            isSaving = isSaving,
+                            bows = bowsList,
+                            onSwitchPlayer = { currentTab = AppTab.PLAYERS },
+                            onStartTemplate = viewModel::startFromTemplate,
+                            onStartCustom = viewModel::startCustomSession,
+                            onModeChange = viewModel::setScoringMode,
+                            onRecordArrow = viewModel::recordArrow,
+                            onUndo = viewModel::undoLastArrow,
+                            onNextEnd = viewModel::advanceEndManually,
+                            onSaveSession = viewModel::saveActiveSession,
+                            onDiscardSession = viewModel::discardActiveSession
+                        )
+                        AppTab.HISTORY -> HistoryScreen(
+                            selectedPlayer = selectedPlayer,
+                            roundsState = roundsState,
+                            onUpdateNotes = viewModel::updateRoundNotes,
+                            onDeleteRound = viewModel::deleteRound
+                        )
+                        AppTab.STATS -> StatsScreen(
+                            selectedPlayer = selectedPlayer,
+                            roundsState = roundsState
+                        )
+                        AppTab.EQUIPMENT -> EquipmentScreen(
+                            bowsState = bowsState,
+                            sightMarksState = sightMarksState,
+                            onSaveBow = viewModel::saveBow,
+                            onSetActiveBow = viewModel::setActiveBow,
+                            onDeleteBow = viewModel::deleteBow,
+                            onSaveSightMark = viewModel::saveSightMark,
+                            onDeleteSightMark = viewModel::deleteSightMark
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTimerSheet) {
+        val timerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showTimerSheet = false },
+            sheetState = timerSheetState
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("مؤقت الرماية وأدوات التحويل", style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = { showTimerSheet = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق المؤقت")
+                    }
+                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    TimerScreen(
+                        soundEnabled = soundEnabled,
+                        vibrateEnabled = vibrateEnabled
+                    )
+                }
+            }
+        }
+    }
+
+    if (showSettingsSheet) {
+        SettingsBottomSheet(
+            themeMode = themeMode,
+            timerSoundEnabled = soundEnabled,
+            timerVibrateEnabled = vibrateEnabled,
+            onThemeModeChange = onThemeModeChange,
+            onSoundToggle = onSoundToggle,
+            onVibrateToggle = onVibrateToggle,
+            onDismiss = { showSettingsSheet = false }
+        )
+    }
+}

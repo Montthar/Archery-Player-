@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Archery Player</string>
+    <string name="tab_players">اللاعبون</string>
+    <string name="tab_score">التسجيل</string>
+    <string name="tab_history">السجل</string>
+    <string name="tab_stats">الإحصائيات</string>
+    <string name="tab_equipment">معداتي</string>
+    <string name="tab_timer">المؤقت</string>
+    <string name="auth_title">Archery Player</string>
+    <string name="auth_subtitle">سجّل سكوراتك، احسب إرسالاتك ومجاميعك، وتابع دقة رمايتك ومعدات قوسك في مكان واحد.</string>
+    <string name="auth_google_button">المتابعة بحساب Google</string>
+    <string name="hero_total">المجموع</string>
+    <string name="hero_ends">الإرسال</string>
+    <string name="hero_arrows">السهام</string>
+    <string name="hero_average">المعدل</string>
+    <string name="action_new_round">بدء جولة جديدة</string>
+    <string name="action_finish_save">حفظ الجولة</string>
+    <string name="action_undo">تراجع</string>
+    <string name="action_next_end">الإرسال التالي</string>
+    <string name="cd_target_face">لوحة الهدف التفاعلية لتسجيل السهام</string>
+    <string name="cd_auth_hero">صورة ميدان الرماية بالقوس والسهم</string>
+    <string name="cd_empty_range">رسم توضيحي للهدف في الميدان</string>
+    <string name="cd_settings">الإعدادات والحساب</string>
+</resources>

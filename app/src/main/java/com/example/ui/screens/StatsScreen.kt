@@ -1,0 +1,282 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.data.ArcheryRound
+import com.example.data.PlayerProfile
+import com.example.data.TargetFaceType
+import com.example.data.UiState
+import com.example.ui.components.ArcheryTargetCanvas
+import com.example.ui.components.RingDistributionBars
+import com.example.ui.components.ScoreProgressionLineChart
+import com.example.ui.components.TargetPlotDot
+import com.example.ui.theme.ArcheryCobalt
+import com.example.ui.theme.ArcheryEmerald
+import com.example.ui.theme.ArcheryGold
+import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.viewmodel.computeStats
+
+@Composable
+fun StatsScreen(
+    selectedPlayer: PlayerProfile?,
+    roundsState: UiState<List<ArcheryRound>>
+) {
+    var filterByPlayerOnly by remember(selectedPlayer?.id) { mutableStateOf(selectedPlayer != null) }
+
+    when (roundsState) {
+        is UiState.Loading -> {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        is UiState.Error -> {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(roundsState.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            }
+        }
+        is UiState.Success -> {
+            val filteredRounds = remember(roundsState.data, filterByPlayerOnly, selectedPlayer?.id) {
+                if (!filterByPlayerOnly || selectedPlayer == null) roundsState.data
+                else roundsState.data.filter { it.playerId == selectedPlayer.id }
+            }
+            val stats = remember(filteredRounds) { computeStats(filteredRounds) }
+
+            if (stats.totalRounds == 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        Icons.Rounded.Assessment,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("الإحصائيات بانتظار أول جولة", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "بعد حفظ جولاتك ستظهر لك الرسوم البيانية لتطور معدلك وتوزيع الحلقات وخريطة تجميع السهام.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                return
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (selectedPlayer != null) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = filterByPlayerOnly,
+                                onClick = { filterByPlayerOnly = true },
+                                label = { Text("اللاعب: ${selectedPlayer.name}") }
+                            )
+                            FilterChip(
+                                selected = !filterByPlayerOnly,
+                                onClick = { filterByPlayerOnly = false },
+                                label = { Text("كل اللاعبين") }
+                            )
+                        }
+                    }
+                }
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile("أعلى مجموع", "${stats.bestTotalScore}", Icons.Rounded.EmojiEvents, ArcheryGold, Modifier.weight(1f))
+                            StatTile("أعلى معدل", "%.2f".format(stats.bestAverageArrow), Icons.Rounded.TrendingUp, ArcheryEmerald, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile("إجمالي السهام", "${stats.totalArrows}", Icons.Rounded.GpsFixed, ArcheryCobalt, Modifier.weight(1f))
+                            StatTile("إجمالي الإرسالات", "${stats.totalEnds}", Icons.Rounded.Layers, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile("معدل عام", "%.2f".format(stats.overallAverageArrow), Icons.Rounded.Assessment, ArcheryCobalt, Modifier.weight(1f))
+                            StatTile("X / 10+", "${stats.totalXs} / ${stats.totalTensAndXs}", Icons.Rounded.Star, ArcheryGold, Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Progression Trend Chart
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("تطور معدل السهم (آخر 10 جولات)", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(6.dp))
+                            ScoreProgressionLineChart(points = stats.recentAverages)
+                        }
+                    }
+                }
+
+                // Ring Distribution Bars
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("توزيع الحلقات", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(12.dp))
+                            RingDistributionBars(ringCounts = stats.ringCounts)
+                        }
+                    }
+                }
+
+                // Target Grouping Heatmap
+                if (stats.allTargetHits.isNotEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "خريطة تجميع السهام (${stats.allTargetHits.size} ضربة)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "الدائرة الزرقاء تمثل مركز التجميع المتوسط لرمايتك",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                ArcheryTargetCanvas(
+                                    faceType = TargetFaceType.FULL_10_RING,
+                                    dots = stats.allTargetHits.map { (x, y, tok) ->
+                                        TargetPlotDot(x, y, tok, isCurrentEnd = false)
+                                    },
+                                    interactive = false,
+                                    showGroupCenter = true,
+                                    modifier = Modifier.size(250.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = accent.copy(alpha = 0.14f),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                }
+            }
+            Column {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    value,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}

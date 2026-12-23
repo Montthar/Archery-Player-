@@ -1,0 +1,6 @@
+{
+  "name": "Archery Player",
+  "description": "تطبيق شامل لتسجيل سكورات الرماية بالقوس والسهم وحساب الإرسال والمجاميع وإحصائيات الرامي ومعدات القوس.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
