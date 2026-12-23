@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,16 +49,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.ArcheryRound
 import com.example.data.PlayerProfile
 import com.example.data.RoundType
@@ -71,6 +77,9 @@ import com.example.ui.theme.ArcheryGold
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.LightHeroCard
 import com.example.ui.theme.ScoreNumericStyle
+import com.example.util.ScorePdfExporter
+import com.example.util.toPdfReport
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -354,9 +363,11 @@ private fun RoundDetailBottomSheet(
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var notes by remember(round.id) { mutableStateOf(round.notes) }
     var weather by remember(round.id) { mutableStateOf(WeatherCondition.safeFrom(round.weather)) }
+    var isExportingPdf by remember(round.id) { mutableStateOf(false) }
 
     val targetDots = remember(round.arrowHits) {
         round.arrowHits.mapNotNull { raw ->
@@ -428,6 +439,49 @@ private fun RoundDetailBottomSheet(
                     DetailMetric("السهام", "${round.arrowsCount}", Color(0xFF4ADE80))
                     DetailMetric("المعدل", "%.2f".format(round.averageArrow), Color.White)
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (!isExportingPdf) {
+                        isExportingPdf = true
+                        scope.launch {
+                            val result = ScorePdfExporter.exportAndShare(context, round.toPdfReport())
+                            isExportingPdf = false
+                            if (result.isFailure) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.pdf_export_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                },
+                enabled = !isExportingPdf,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("export_history_pdf_button")
+            ) {
+                if (isExportingPdf) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.action_share_pdf),
+                    style = MaterialTheme.typography.titleSmall
+                )
             }
 
             if (targetDots.isNotEmpty()) {

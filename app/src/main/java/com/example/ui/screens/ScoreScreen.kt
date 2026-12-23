@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -99,7 +103,10 @@ import com.example.ui.theme.LightHeroCardSurface
 import com.example.ui.theme.ScoreNumericStyle
 import com.example.ui.theme.arrowRingColor
 import com.example.ui.theme.arrowRingContentColor
+import com.example.util.ScorePdfExporter
+import com.example.util.toPdfReport
 import com.example.viewmodel.ScoringInputMode
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -379,7 +386,27 @@ private fun ActiveScoringView(
     onRequestSave: () -> Unit,
     onRequestDiscard: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    var isExportingPdf by remember { mutableStateOf(false) }
+
+    val exportCurrentPdf: () -> Unit = {
+        if (!isExportingPdf && session.totalArrowsRecorded > 0) {
+            isExportingPdf = true
+            scope.launch {
+                val result = ScorePdfExporter.exportAndShare(context, session.toPdfReport())
+                isExportingPdf = false
+                if (result.isFailure) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.pdf_export_error),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -435,15 +462,38 @@ private fun ActiveScoringView(
                                 color = Color(0xFF94A3B8)
                             )
                         }
-                        IconButton(
-                            onClick = onRequestDiscard,
-                            modifier = Modifier.testTag("discard_session_button")
-                        ) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "إلغاء الجولة",
-                                tint = Color(0xFF94A3B8)
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (session.totalArrowsRecorded > 0) {
+                                IconButton(
+                                    onClick = exportCurrentPdf,
+                                    enabled = !isExportingPdf,
+                                    modifier = Modifier.testTag("export_active_pdf_icon_button")
+                                ) {
+                                    if (isExportingPdf) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = ArcheryGold,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.PictureAsPdf,
+                                            contentDescription = stringResource(R.string.cd_share_pdf),
+                                            tint = ArcheryGold
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = onRequestDiscard,
+                                modifier = Modifier.testTag("discard_session_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "إلغاء الجولة",
+                                    tint = Color(0xFF94A3B8)
+                                )
+                            }
                         }
                     }
 
@@ -742,15 +792,35 @@ private fun ActiveScoringView(
         val endsList = session.allEndsForDisplay
         if (endsList.isNotEmpty()) {
             item {
-                Text(
-                    text = "جدول الإرسالات والمجموع التراكمي",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
-                        .padding(top = 6.dp, start = 4.dp)
-                )
+                        .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "جدول الإرسالات والمجموع التراكمي",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    TextButton(
+                        onClick = exportCurrentPdf,
+                        enabled = !isExportingPdf,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("export_scorecard_pdf_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureAsPdf,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_share_pdf))
+                    }
+                }
             }
 
             itemsIndexed(endsList) { index, endArrows ->
