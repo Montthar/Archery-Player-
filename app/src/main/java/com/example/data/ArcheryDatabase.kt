@@ -106,6 +106,9 @@ interface ArcheryDao {
     @Query("DELETE FROM rounds WHERE id = :id")
     suspend fun deleteRound(id: String)
 
+    @Query("DELETE FROM rounds WHERE playerId = :playerId")
+    suspend fun deleteRoundsForPlayer(playerId: String)
+
     // Bows
     @Query("SELECT * FROM bows ORDER BY createdAtMillis DESC")
     fun observeBows(): Flow<List<BowEntity>>

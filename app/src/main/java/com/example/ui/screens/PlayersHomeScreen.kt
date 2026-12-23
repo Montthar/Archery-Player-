@@ -365,7 +365,7 @@ fun PlayersHomeScreen(
         AlertDialog(
             onDismissRequest = { playerToDelete = null },
             title = { Text("حذف اللاعب؟") },
-            text = { Text("سيتم حذف ملف \"${player.name}\" من قائمة اللاعبين مع بقاء الجولات السابقة في السجل العام.") },
+            text = { Text("سيتم حذف ملف \"${player.name}\" وجميع الجولات والسجلات المسجلة باسمه نهائياً.") },
             confirmButton = {
                 TextButton(
                     onClick = {

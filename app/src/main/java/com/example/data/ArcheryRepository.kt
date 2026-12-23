@@ -55,6 +55,7 @@ class ArcheryRepository(private val dao: ArcheryDao) {
     }
 
     suspend fun deletePlayer(playerId: String): Result<Unit> = try {
+        dao.deleteRoundsForPlayer(playerId)
         dao.deletePlayer(playerId)
         Result.success(Unit)
     } catch (e: CancellationException) {

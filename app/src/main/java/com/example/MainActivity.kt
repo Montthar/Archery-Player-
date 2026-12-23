@@ -206,7 +206,7 @@ private fun ArcheryAppShell(
 
     val playersList = (playersState as? UiState.Success)?.data ?: emptyList()
     val selectedPlayer = remember(playersList, selectedPlayerId) {
-        playersList.firstOrNull { it.id == selectedPlayerId } ?: playersList.firstOrNull()
+        playersList.firstOrNull { it.id == selectedPlayerId }
     }
     val allRoundsList = (roundsState as? UiState.Success)?.data ?: emptyList()
     val bowsList = (bowsState as? UiState.Success)?.data ?: emptyList()
