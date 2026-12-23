@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,15 +69,15 @@ import com.example.data.WeatherCondition
 import com.example.data.parseHitTriple
 import com.example.data.tokenToPoints
 import com.example.ui.components.ArcheryTargetCanvas
+import com.example.ui.components.PdfReportRequest
+import com.example.ui.components.PdfReportSheet
 import com.example.ui.components.ScoreBadgeChip
 import com.example.ui.components.TargetPlotDot
 import com.example.ui.theme.ArcheryGold
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.LightHeroCard
 import com.example.ui.theme.ScoreNumericStyle
-import com.example.util.ScorePdfExporter
 import com.example.util.toPdfReport
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -94,6 +92,7 @@ fun HistoryScreen(
     var filterByPlayerOnly by remember(selectedPlayer?.id) { mutableStateOf(selectedPlayer != null) }
     var selectedRound by remember { mutableStateOf<ArcheryRound?>(null) }
     var roundToDelete by remember { mutableStateOf<ArcheryRound?>(null) }
+    var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
     when (roundsState) {
         is UiState.Loading -> {
@@ -179,6 +178,46 @@ fun HistoryScreen(
                     }
                 }
 
+                if (filtered.isNotEmpty()) {
+                    item {
+                        Button(
+                            onClick = {
+                                val reportTitle = if (filterByPlayerOnly && selectedPlayer != null) {
+                                    "تقرير سجل ${selectedPlayer.name}"
+                                } else {
+                                    "تقرير سجل الجولات"
+                                }
+                                pdfRequest = PdfReportRequest.SummaryReport(
+                                    title = reportTitle,
+                                    playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
+                                    rounds = filtered
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = LightHeroCard,
+                                contentColor = ArcheryGold
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .height(48.dp)
+                                .testTag("export_history_summary_pdf_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PictureAsPdf,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${stringResource(R.string.action_export_history_pdf)} (${filtered.size})",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+
                 if (filtered.isEmpty()) {
                     item {
                         Column(
@@ -212,6 +251,9 @@ fun HistoryScreen(
                         HistoryRoundCard(
                             round = round,
                             onClick = { selectedRound = round },
+                            onExportPdfClick = {
+                                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport())
+                            },
                             onDeleteClick = { roundToDelete = round }
                         )
                     }
@@ -224,6 +266,9 @@ fun HistoryScreen(
         RoundDetailBottomSheet(
             round = round,
             onDismiss = { selectedRound = null },
+            onExportPdf = {
+                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport())
+            },
             onUpdateNotes = { notes, weather ->
                 onUpdateNotes(round.id, notes, weather)
                 selectedRound = null
@@ -232,6 +277,13 @@ fun HistoryScreen(
                 selectedRound = null
                 roundToDelete = round
             }
+        )
+    }
+
+    pdfRequest?.let { req ->
+        PdfReportSheet(
+            request = req,
+            onDismiss = { pdfRequest = null }
         )
     }
 
@@ -264,6 +316,7 @@ fun HistoryScreen(
 private fun HistoryRoundCard(
     round: ArcheryRound,
     onClick: () -> Unit,
+    onExportPdfClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     val dateText = remember(round.createdAtMillis) {
@@ -343,12 +396,24 @@ private fun HistoryRoundCard(
                 )
             }
 
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = "حذف الجولة",
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(
+                    onClick = onExportPdfClick,
+                    modifier = Modifier.testTag("card_pdf_button_${round.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = stringResource(R.string.cd_share_pdf),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "حذف الجولة",
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                    )
+                }
             }
         }
     }
@@ -359,15 +424,14 @@ private fun HistoryRoundCard(
 private fun RoundDetailBottomSheet(
     round: ArcheryRound,
     onDismiss: () -> Unit,
+    onExportPdf: () -> Unit,
     onUpdateNotes: (String, WeatherCondition) -> Unit,
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var notes by remember(round.id) { mutableStateOf(round.notes) }
     var weather by remember(round.id) { mutableStateOf(WeatherCondition.safeFrom(round.weather)) }
-    var isExportingPdf by remember(round.id) { mutableStateOf(false) }
 
     val targetDots = remember(round.arrowHits) {
         round.arrowHits.mapNotNull { raw ->
@@ -442,44 +506,21 @@ private fun RoundDetailBottomSheet(
             }
 
             OutlinedButton(
-                onClick = {
-                    if (!isExportingPdf) {
-                        isExportingPdf = true
-                        scope.launch {
-                            val result = ScorePdfExporter.exportAndShare(context, round.toPdfReport())
-                            isExportingPdf = false
-                            if (result.isFailure) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.pdf_export_error),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                },
-                enabled = !isExportingPdf,
+                onClick = onExportPdf,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("export_history_pdf_button")
             ) {
-                if (isExportingPdf) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.PictureAsPdf,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.action_share_pdf),
+                    text = stringResource(R.string.action_create_pdf_report),
                     style = MaterialTheme.typography.titleSmall
                 )
             }

@@ -134,30 +134,69 @@ object ScorePdfExporter {
     private val COLOR_WHITE = Color.WHITE
     private val COLOR_LIGHT_TEXT = Color.parseColor("#CBD5E1")
 
-    suspend fun exportAndShare(
+    suspend fun createSingleRoundPdf(
         context: Context,
         report: PdfRoundReport
-    ): Result<Unit> = runCatching {
-        val pdfFile = withContext(Dispatchers.IO) {
-            generatePdfFile(context, report)
+    ): File = withContext(Dispatchers.IO) {
+        generatePdfFile(context, report)
+    }
+
+    suspend fun createSummaryReportPdf(
+        context: Context,
+        title: String,
+        playerName: String,
+        rounds: List<ArcheryRound>
+    ): File = withContext(Dispatchers.IO) {
+        SummaryReportPdfGenerator.generate(context, title, playerName, rounds)
+    }
+
+    suspend fun copyPdfToUri(
+        context: Context,
+        pdfFile: File,
+        targetUri: android.net.Uri
+    ) = withContext(Dispatchers.IO) {
+        val out = context.contentResolver.openOutputStream(targetUri)
+            ?: throw IllegalStateException("Could not open destination URI")
+        out.use { output ->
+            pdfFile.inputStream().use { input ->
+                input.copyTo(output)
+            }
         }
+    }
+
+    fun sharePdfFile(
+        context: Context,
+        pdfFile: File,
+        subject: String,
+        message: String
+    ) {
         val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, pdfFile)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Archery Player - ${report.title}")
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "ملخص جولة ${report.title}${if (report.playerName.isNotBlank()) " - اللاعب: ${report.playerName}" else ""} | المجموع: ${report.totalScore}/${report.maxPossibleScore}"
-            )
-            clipData = ClipData.newRawUri("scorecard.pdf", uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, message)
+            clipData = ClipData.newRawUri(pdfFile.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(shareIntent, context.getString(R.string.pdf_share_chooser)).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(chooser)
+    }
+
+    suspend fun exportAndShare(
+        context: Context,
+        report: PdfRoundReport
+    ): Result<Unit> = runCatching {
+        val pdfFile = createSingleRoundPdf(context, report)
+        sharePdfFile(
+            context = context,
+            pdfFile = pdfFile,
+            subject = "Archery Player - ${report.title}",
+            message = "ملخص جولة ${report.title}${if (report.playerName.isNotBlank()) " - اللاعب: ${report.playerName}" else ""} | المجموع: ${report.totalScore}/${report.maxPossibleScore}"
+        )
     }
 
     internal fun generatePdfFile(context: Context, report: PdfRoundReport): File {

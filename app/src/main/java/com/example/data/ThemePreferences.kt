@@ -14,6 +14,7 @@ class ThemePreferences(private val context: Context) {
     private val themeModeKey = stringPreferencesKey("theme_mode")
     private val timerSoundKey = booleanPreferencesKey("timer_sound")
     private val timerVibrateKey = booleanPreferencesKey("timer_vibrate")
+    private val autoSharePdfKey = booleanPreferencesKey("auto_share_pdf")
 
     val themeMode: Flow<ThemeMode> = context.appSettingsStore.data.map { prefs ->
         val raw = prefs[themeModeKey]
@@ -28,6 +29,10 @@ class ThemePreferences(private val context: Context) {
         prefs[timerVibrateKey] ?: true
     }
 
+    val autoSharePdfEnabled: Flow<Boolean> = context.appSettingsStore.data.map { prefs ->
+        prefs[autoSharePdfKey] ?: false
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appSettingsStore.edit { it[themeModeKey] = mode.name }
     }
@@ -38,5 +43,9 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun setTimerVibrateEnabled(enabled: Boolean) {
         context.appSettingsStore.edit { it[timerVibrateKey] = enabled }
+    }
+
+    suspend fun setAutoSharePdfEnabled(enabled: Boolean) {
+        context.appSettingsStore.edit { it[autoSharePdfKey] = enabled }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,8 +20,11 @@ import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,14 +42,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.ArcheryRound
 import com.example.data.PlayerProfile
 import com.example.data.TargetFaceType
 import com.example.data.UiState
 import com.example.ui.components.ArcheryTargetCanvas
+import com.example.ui.components.PdfReportRequest
+import com.example.ui.components.PdfReportSheet
 import com.example.ui.components.RingDistributionBars
 import com.example.ui.components.ScoreProgressionLineChart
 import com.example.ui.components.TargetPlotDot
@@ -53,6 +62,7 @@ import com.example.ui.theme.ArcheryCobalt
 import com.example.ui.theme.ArcheryEmerald
 import com.example.ui.theme.ArcheryGold
 import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.ui.theme.LightHeroCard
 import com.example.viewmodel.computeStats
 
 @Composable
@@ -61,6 +71,7 @@ fun StatsScreen(
     roundsState: UiState<List<ArcheryRound>>
 ) {
     var filterByPlayerOnly by remember(selectedPlayer?.id) { mutableStateOf(selectedPlayer != null) }
+    var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
     when (roundsState) {
         is UiState.Loading -> {
@@ -134,6 +145,39 @@ fun StatsScreen(
                                 label = { Text("كل اللاعبين") }
                             )
                         }
+                    }
+                }
+                item {
+                    Button(
+                        onClick = {
+                            val title = if (filterByPlayerOnly && selectedPlayer != null) {
+                                "تقرير إحصائيات ${selectedPlayer.name}"
+                            } else {
+                                "تقرير الإحصائيات العام"
+                            }
+                            pdfRequest = PdfReportRequest.SummaryReport(
+                                title = title,
+                                playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
+                                rounds = filteredRounds
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LightHeroCard,
+                            contentColor = ArcheryGold
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                            .height(48.dp)
+                            .testTag("export_stats_pdf_button")
+                    ) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_export_stats_pdf),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
                     }
                 }
                 item {
@@ -233,6 +277,13 @@ fun StatsScreen(
                         }
                     }
                 }
+            }
+
+            pdfRequest?.let { req ->
+                PdfReportSheet(
+                    request = req,
+                    onDismiss = { pdfRequest = null }
+                )
             }
         }
     }

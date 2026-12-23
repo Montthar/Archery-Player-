@@ -22,13 +22,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,6 +42,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +69,8 @@ import com.example.data.ArcheryRound
 import com.example.data.BowType
 import com.example.data.PlayerProfile
 import com.example.data.UiState
+import com.example.ui.components.PdfReportRequest
+import com.example.ui.components.PdfReportSheet
 import com.example.ui.theme.ArcheryCobalt
 import com.example.ui.theme.ArcheryCrimson
 import com.example.ui.theme.ArcheryEmerald
@@ -86,6 +92,7 @@ fun PlayersHomeScreen(
     playersState: UiState<List<PlayerProfile>>,
     roundsState: UiState<List<ArcheryRound>>,
     selectedPlayerId: String?,
+    activeSessionPlayerIds: Set<String> = emptySet(),
     onSelectAndScore: (PlayerProfile) -> Unit,
     onSavePlayer: (name: String, bowType: BowType, clubOrNote: String, existingId: String?) -> Unit,
     onDeletePlayer: (String) -> Unit
@@ -93,6 +100,7 @@ fun PlayersHomeScreen(
     var showPlayerDialog by remember { mutableStateOf(false) }
     var editingPlayer by remember { mutableStateOf<PlayerProfile?>(null) }
     var playerToDelete by remember { mutableStateOf<PlayerProfile?>(null) }
+    var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
     val allRounds = (roundsState as? UiState.Success)?.data ?: emptyList()
 
@@ -207,6 +215,34 @@ fun PlayersHomeScreen(
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
+
+                            if (allRounds.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        pdfRequest = PdfReportRequest.SummaryReport(
+                                            title = "تقرير السكورات الكامل (جميع اللاعبين)",
+                                            playerName = "",
+                                            rounds = allRounds
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, ArcheryGold.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ArcheryGold),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("home_share_all_scores_button")
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "مشاركة جميع السكورات (${allRounds.size} جولة)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -285,8 +321,16 @@ fun PlayersHomeScreen(
                             player = player,
                             rounds = playerRounds,
                             isSelected = isSelected,
+                            hasActiveRound = player.id in activeSessionPlayerIds,
                             avatarColor = avatarColor,
                             onSelectAndScore = { onSelectAndScore(player) },
+                            onExportPdf = {
+                                pdfRequest = PdfReportRequest.SummaryReport(
+                                    title = "تقرير اللاعب ${player.name}",
+                                    playerName = player.name,
+                                    rounds = playerRounds
+                                )
+                            },
                             onEdit = {
                                 editingPlayer = player
                                 showPlayerDialog = true
@@ -297,6 +341,13 @@ fun PlayersHomeScreen(
                 }
             }
         }
+    }
+
+    pdfRequest?.let { req ->
+        PdfReportSheet(
+            request = req,
+            onDismiss = { pdfRequest = null }
+        )
     }
 
     if (showPlayerDialog) {
@@ -373,8 +424,10 @@ private fun PlayerCard(
     player: PlayerProfile,
     rounds: List<ArcheryRound>,
     isSelected: Boolean,
+    hasActiveRound: Boolean,
     avatarColor: Color,
     onSelectAndScore: () -> Unit,
+    onExportPdf: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -433,7 +486,8 @@ private fun PlayerCard(
                             text = player.name,
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (isSelected) {
                             Icon(
@@ -442,6 +496,20 @@ private fun PlayerCard(
                                 tint = ArcheryGold,
                                 modifier = Modifier.size(18.dp)
                             )
+                        }
+                        if (hasActiveRound) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ArcheryEmerald.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "جولة جارية",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ArcheryEmerald,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                     Text(
@@ -460,6 +528,18 @@ private fun PlayerCard(
                 }
 
                 Row {
+                    if (rounds.isNotEmpty()) {
+                        IconButton(
+                            onClick = onExportPdf,
+                            modifier = Modifier.testTag("player_pdf_button_${player.id}")
+                        ) {
+                            Icon(
+                                Icons.Rounded.PictureAsPdf,
+                                contentDescription = stringResource(R.string.cd_share_pdf),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Rounded.Edit, contentDescription = "تعديل اسم اللاعب")
                     }
@@ -499,7 +579,11 @@ private fun PlayerCard(
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (isSelected) "متابعة تسجيل سكور ${player.name}" else "اختيار وتسجيل سكور",
+                    text = when {
+                        hasActiveRound -> "متابعة جولة ${player.name}"
+                        isSelected -> "متابعة تسجيل سكور ${player.name}"
+                        else -> "اختيار وتسجيل سكور"
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

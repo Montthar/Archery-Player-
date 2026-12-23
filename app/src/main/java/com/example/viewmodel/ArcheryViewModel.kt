@@ -16,6 +16,8 @@ import com.example.data.TargetFaceType
 import com.example.data.UiState
 import com.example.data.WeatherCondition
 import com.example.data.parseHitTriple
+import com.example.util.PdfRoundReport
+import com.example.util.toPdfReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class ScoringInputMode { KEYPAD, TARGET }
@@ -100,8 +104,29 @@ class ArcheryViewModel(
             initialValue = UiState.Loading
         )
 
-    private val _activeSession = MutableStateFlow<ActiveSession?>(null)
-    val activeSession: StateFlow<ActiveSession?> = _activeSession.asStateFlow()
+    private val _sessionsByPlayer = MutableStateFlow<Map<String, ActiveSession>>(emptyMap())
+
+    val activeSessionPlayerIds: StateFlow<Set<String>> = _sessionsByPlayer
+        .map { it.keys }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptySet()
+        )
+
+    val activeSession: StateFlow<ActiveSession?> = combine(
+        _sessionsByPlayer,
+        _selectedPlayerId,
+        playersState
+    ) { sessions, selectedId, playersUi ->
+        val players = (playersUi as? UiState.Success)?.data.orEmpty()
+        val effectiveId = selectedId ?: players.firstOrNull()?.id ?: ""
+        sessions[effectiveId]
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null
+    )
 
     private val _scoringMode = MutableStateFlow(ScoringInputMode.KEYPAD)
     val scoringMode: StateFlow<ScoringInputMode> = _scoringMode.asStateFlow()
@@ -111,6 +136,23 @@ class ArcheryViewModel(
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages = _snackbarMessages.asSharedFlow()
+
+    private val _autoShareRequests = MutableSharedFlow<PdfRoundReport>(extraBufferCapacity = 2)
+    val autoShareRequests = _autoShareRequests.asSharedFlow()
+
+    private fun resolveEffectivePlayerId(): String {
+        val selected = _selectedPlayerId.value
+        if (selected != null) return selected
+        val players = (playersState.value as? UiState.Success)?.data.orEmpty()
+        return players.firstOrNull()?.id ?: ""
+    }
+
+    private fun updateSessionForKey(key: String, transform: (ActiveSession?) -> ActiveSession?) {
+        _sessionsByPlayer.update { map ->
+            val updated = transform(map[key])
+            if (updated == null) map - key else map + (key to updated)
+        }
+    }
 
     fun selectPlayer(player: PlayerProfile?) {
         _selectedPlayerId.value = player?.id
@@ -126,6 +168,12 @@ class ArcheryViewModel(
         viewModelScope.launch {
             val result = repository.savePlayer(name, bowType, clubOrNote, existingId)
             result.onSuccess { savedId ->
+                if (existingId != null) {
+                    // Keep active session display name in sync if player was renamed
+                    updateSessionForKey(savedId) { session ->
+                        session?.copy(playerName = name.trim().take(60))
+                    }
+                }
                 if (selectAfterSave) _selectedPlayerId.value = savedId
                 _snackbarMessages.tryEmit(
                     if (existingId == null) "تمت إضافة اللاعب \"$name\"" else "تم تحديث بيانات اللاعب"
@@ -140,6 +188,7 @@ class ArcheryViewModel(
         viewModelScope.launch {
             val result = repository.deletePlayer(playerId)
             result.onSuccess {
+                updateSessionForKey(playerId) { null }
                 if (_selectedPlayerId.value == playerId) _selectedPlayerId.value = null
                 _snackbarMessages.tryEmit("تم حذف اللاعب")
             }.onFailure {
@@ -157,8 +206,10 @@ class ArcheryViewModel(
         activeBowName: String,
         player: PlayerProfile? = null
     ) {
-        _activeSession.value = ActiveSession(
-            playerId = player?.id ?: "",
+        val key = player?.id ?: resolveEffectivePlayerId()
+        if (key.isNotEmpty()) _selectedPlayerId.value = key
+        val session = ActiveSession(
+            playerId = key,
             playerName = player?.name ?: "",
             title = template.title,
             roundType = template.roundType,
@@ -169,6 +220,7 @@ class ArcheryViewModel(
             weather = template.weather,
             bowName = activeBowName
         )
+        updateSessionForKey(key) { session }
     }
 
     fun startCustomSession(
@@ -182,8 +234,10 @@ class ArcheryViewModel(
         bowName: String,
         player: PlayerProfile? = null
     ) {
-        _activeSession.value = ActiveSession(
-            playerId = player?.id ?: "",
+        val key = player?.id ?: resolveEffectivePlayerId()
+        if (key.isNotEmpty()) _selectedPlayerId.value = key
+        val session = ActiveSession(
+            playerId = key,
             playerName = player?.name ?: "",
             title = title.trim().ifBlank { roundType.labelAr }.take(80),
             roundType = roundType,
@@ -194,10 +248,12 @@ class ArcheryViewModel(
             weather = weather,
             bowName = bowName.trim().take(60)
         )
+        updateSessionForKey(key) { session }
     }
 
     fun recordArrow(token: String, normX: Float? = null, normY: Float? = null) {
-        val current = _activeSession.value ?: return
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
         if (current.totalArrowsRecorded >= current.plannedArrowsTotal && current.ends.size >= current.totalEnds) {
             _snackbarMessages.tryEmit("اكتملت جميع الإرسالات المخططة! يمكنك حفظ الجولة الآن.")
             return
@@ -205,47 +261,62 @@ class ArcheryViewModel(
         val shot = ArrowShot(token = token.uppercase(), normX = normX, normY = normY)
         val updatedCurrentEnd = current.currentEnd + shot
         if (updatedCurrentEnd.size >= current.arrowsPerEnd && current.ends.size < current.totalEnds) {
-            _activeSession.value = current.copy(
-                ends = current.ends + listOf(updatedCurrentEnd),
-                currentEnd = emptyList()
-            )
+            updateSessionForKey(key) {
+                current.copy(
+                    ends = current.ends + listOf(updatedCurrentEnd),
+                    currentEnd = emptyList()
+                )
+            }
             if (current.ends.size + 1 >= current.totalEnds) {
                 _snackbarMessages.tryEmit("أتممت الجولة كاملة! اضغط حفظ الجولة لتسجيلها.")
             }
         } else {
-            _activeSession.value = current.copy(currentEnd = updatedCurrentEnd)
+            updateSessionForKey(key) { current.copy(currentEnd = updatedCurrentEnd) }
         }
     }
 
     fun advanceEndManually() {
-        val current = _activeSession.value ?: return
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
         if (current.currentEnd.isEmpty()) return
         if (current.ends.size >= 36) return
-        _activeSession.value = current.copy(
-            ends = current.ends + listOf(current.currentEnd),
-            currentEnd = emptyList()
-        )
-    }
-
-    fun undoLastArrow() {
-        val current = _activeSession.value ?: return
-        if (current.currentEnd.isNotEmpty()) {
-            _activeSession.value = current.copy(currentEnd = current.currentEnd.dropLast(1))
-        } else if (current.ends.isNotEmpty()) {
-            val prevEnd = current.ends.last()
-            _activeSession.value = current.copy(
-                ends = current.ends.dropLast(1),
-                currentEnd = prevEnd.dropLast(1)
+        updateSessionForKey(key) {
+            current.copy(
+                ends = current.ends + listOf(current.currentEnd),
+                currentEnd = emptyList()
             )
         }
     }
 
-    fun discardActiveSession() {
-        _activeSession.value = null
+    fun undoLastArrow() {
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
+        if (current.currentEnd.isNotEmpty()) {
+            updateSessionForKey(key) { current.copy(currentEnd = current.currentEnd.dropLast(1)) }
+        } else if (current.ends.isNotEmpty()) {
+            val prevEnd = current.ends.last()
+            updateSessionForKey(key) {
+                current.copy(
+                    ends = current.ends.dropLast(1),
+                    currentEnd = prevEnd.dropLast(1)
+                )
+            }
+        }
     }
 
-    fun saveActiveSession(notes: String, weather: WeatherCondition, bowName: String) {
-        val session = _activeSession.value ?: return
+    fun discardActiveSession() {
+        val key = resolveEffectivePlayerId()
+        updateSessionForKey(key) { null }
+    }
+
+    fun saveActiveSession(
+        notes: String,
+        weather: WeatherCondition,
+        bowName: String,
+        autoSharePdf: Boolean = false
+    ) {
+        val key = resolveEffectivePlayerId()
+        val session = _sessionsByPlayer.value[key] ?: return
         if (session.totalArrowsRecorded == 0) {
             _snackbarMessages.tryEmit("سجّل سهماً واحداً على الأقل قبل الحفظ")
             return
@@ -260,8 +331,11 @@ class ArcheryViewModel(
             val result = repository.saveRound(toSave)
             _isSaving.value = false
             result.onSuccess {
-                _activeSession.value = null
+                updateSessionForKey(key) { null }
                 _snackbarMessages.tryEmit("تم حفظ الجولة بنجاح على الجهاز")
+                if (autoSharePdf) {
+                    _autoShareRequests.tryEmit(toSave.toPdfReport())
+                }
             }.onFailure { err ->
                 _snackbarMessages.tryEmit(err.localizedMessage ?: "تعذر حفظ الجولة")
             }

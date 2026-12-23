@@ -34,9 +34,11 @@ fun SettingsBottomSheet(
     themeMode: ThemeMode,
     timerSoundEnabled: Boolean,
     timerVibrateEnabled: Boolean,
+    autoSharePdfEnabled: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onSoundToggle: (Boolean) -> Unit,
     onVibrateToggle: (Boolean) -> Unit,
+    onAutoSharePdfToggle: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -120,6 +122,27 @@ fun SettingsBottomSheet(
             ) {
                 Text("اهتزاز عند تغيير المرحلة", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = timerVibrateEnabled, onCheckedChange = onVibrateToggle)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("مشاركة تلقائية كـ PDF بعد الحفظ", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "يفتح نافذة المشاركة مباشرة بعد حفظ كل جولة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = autoSharePdfEnabled,
+                    onCheckedChange = onAutoSharePdfToggle
+                )
             }
 
             Spacer(Modifier.height(4.dp))

@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -88,6 +90,7 @@ import com.example.ui.screens.StatsScreen
 import com.example.ui.screens.TimerScreen
 import com.example.ui.theme.ArcheryPlayerTheme
 import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.util.ScorePdfExporter
 import com.example.viewmodel.ArcheryViewModel
 import kotlinx.coroutines.launch
 
@@ -113,6 +116,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by prefs.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val soundEnabled by prefs.timerSoundEnabled.collectAsStateWithLifecycle(initialValue = true)
             val vibrateEnabled by prefs.timerVibrateEnabled.collectAsStateWithLifecycle(initialValue = true)
+            val autoSharePdfEnabled by prefs.autoSharePdfEnabled.collectAsStateWithLifecycle(initialValue = false)
             val scope = rememberCoroutineScope()
 
             val isDark = when (themeMode) {
@@ -127,9 +131,11 @@ class MainActivity : ComponentActivity() {
                         themeMode = themeMode,
                         soundEnabled = soundEnabled,
                         vibrateEnabled = vibrateEnabled,
+                        autoSharePdfEnabled = autoSharePdfEnabled,
                         onThemeModeChange = { scope.launch { prefs.setThemeMode(it) } },
                         onSoundToggle = { scope.launch { prefs.setTimerSoundEnabled(it) } },
-                        onVibrateToggle = { scope.launch { prefs.setTimerVibrateEnabled(it) } }
+                        onVibrateToggle = { scope.launch { prefs.setTimerVibrateEnabled(it) } },
+                        onAutoSharePdfToggle = { scope.launch { prefs.setAutoSharePdfEnabled(it) } }
                     )
                 }
             }
@@ -143,9 +149,11 @@ private fun ArcheryAppShell(
     themeMode: ThemeMode,
     soundEnabled: Boolean,
     vibrateEnabled: Boolean,
+    autoSharePdfEnabled: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onSoundToggle: (Boolean) -> Unit,
-    onVibrateToggle: (Boolean) -> Unit
+    onVibrateToggle: (Boolean) -> Unit,
+    onAutoSharePdfToggle: (Boolean) -> Unit
 ) {
     val viewModel: ArcheryViewModel = viewModel(
         factory = viewModelFactory {
@@ -163,6 +171,7 @@ private fun ArcheryAppShell(
     val bowsState by viewModel.bowsState.collectAsStateWithLifecycle()
     val sightMarksState by viewModel.sightMarksState.collectAsStateWithLifecycle()
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val activeSessionPlayerIds by viewModel.activeSessionPlayerIds.collectAsStateWithLifecycle()
     val scoringMode by viewModel.scoringMode.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
 
@@ -170,10 +179,24 @@ private fun ArcheryAppShell(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showTimerSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.autoShareRequests.collect { report ->
+            val result = ScorePdfExporter.exportAndShare(context, report)
+            if (result.isFailure) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.pdf_export_error),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -185,6 +208,7 @@ private fun ArcheryAppShell(
     val selectedPlayer = remember(playersList, selectedPlayerId) {
         playersList.firstOrNull { it.id == selectedPlayerId } ?: playersList.firstOrNull()
     }
+    val allRoundsList = (roundsState as? UiState.Success)?.data ?: emptyList()
     val bowsList = (bowsState as? UiState.Success)?.data ?: emptyList()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -310,6 +334,7 @@ private fun ArcheryAppShell(
                             playersState = playersState,
                             roundsState = roundsState,
                             selectedPlayerId = selectedPlayer?.id,
+                            activeSessionPlayerIds = activeSessionPlayerIds,
                             onSelectAndScore = { player ->
                                 viewModel.selectPlayer(player)
                                 currentTab = AppTab.SCORE
@@ -325,6 +350,9 @@ private fun ArcheryAppShell(
                             scoringMode = scoringMode,
                             isSaving = isSaving,
                             bows = bowsList,
+                            allRounds = allRoundsList,
+                            autoSharePdfEnabled = autoSharePdfEnabled,
+                            onAutoSharePdfToggle = onAutoSharePdfToggle,
                             onSwitchPlayer = { currentTab = AppTab.PLAYERS },
                             onStartTemplate = viewModel::startFromTemplate,
                             onStartCustom = viewModel::startCustomSession,
@@ -332,7 +360,9 @@ private fun ArcheryAppShell(
                             onRecordArrow = viewModel::recordArrow,
                             onUndo = viewModel::undoLastArrow,
                             onNextEnd = viewModel::advanceEndManually,
-                            onSaveSession = viewModel::saveActiveSession,
+                            onSaveSession = { notes, weather, bowName, autoShare ->
+                                viewModel.saveActiveSession(notes, weather, bowName, autoShare)
+                            },
                             onDiscardSession = viewModel::discardActiveSession
                         )
                         AppTab.HISTORY -> HistoryScreen(
@@ -394,9 +424,11 @@ private fun ArcheryAppShell(
             themeMode = themeMode,
             timerSoundEnabled = soundEnabled,
             timerVibrateEnabled = vibrateEnabled,
+            autoSharePdfEnabled = autoSharePdfEnabled,
             onThemeModeChange = onThemeModeChange,
             onSoundToggle = onSoundToggle,
             onVibrateToggle = onVibrateToggle,
+            onAutoSharePdfToggle = onAutoSharePdfToggle,
             onDismiss = { showSettingsSheet = false }
         )
     }

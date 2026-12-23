@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +56,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,7 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +73,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ALL_SCORE_TOKENS
 import com.example.data.ActiveSession
+import com.example.data.ArcheryRound
 import com.example.data.BowProfile
 import com.example.data.PlayerProfile
 import com.example.data.RoundTemplate
@@ -94,6 +94,8 @@ import com.example.data.TargetFaceType
 import com.example.data.WeatherCondition
 import com.example.data.defaultRoundTemplates
 import com.example.ui.components.ArcheryTargetCanvas
+import com.example.ui.components.PdfReportRequest
+import com.example.ui.components.PdfReportSheet
 import com.example.ui.components.ScoreBadgeChip
 import com.example.ui.components.TargetPlotDot
 import com.example.ui.theme.ArcheryGold
@@ -103,10 +105,8 @@ import com.example.ui.theme.LightHeroCardSurface
 import com.example.ui.theme.ScoreNumericStyle
 import com.example.ui.theme.arrowRingColor
 import com.example.ui.theme.arrowRingContentColor
-import com.example.util.ScorePdfExporter
 import com.example.util.toPdfReport
 import com.example.viewmodel.ScoringInputMode
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,6 +116,9 @@ fun ScoreScreen(
     scoringMode: ScoringInputMode,
     isSaving: Boolean,
     bows: List<BowProfile>,
+    allRounds: List<ArcheryRound> = emptyList(),
+    autoSharePdfEnabled: Boolean = false,
+    onAutoSharePdfToggle: (Boolean) -> Unit = {},
     onSwitchPlayer: () -> Unit,
     onStartTemplate: (RoundTemplate, String, PlayerProfile?) -> Unit,
     onStartCustom: (String, RoundType, Int, TargetFaceType, Int, Int, WeatherCondition, String, PlayerProfile?) -> Unit,
@@ -123,20 +126,27 @@ fun ScoreScreen(
     onRecordArrow: (String, Float?, Float?) -> Unit,
     onUndo: () -> Unit,
     onNextEnd: () -> Unit,
-    onSaveSession: (String, WeatherCondition, String) -> Unit,
+    onSaveSession: (String, WeatherCondition, String, Boolean) -> Unit,
     onDiscardSession: () -> Unit
 ) {
     val activeBow = remember(bows) { bows.firstOrNull { it.active } ?: bows.firstOrNull() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var showNewRoundSheet by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var shareAllRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
     if (activeSession == null) {
         EmptyScoreStartView(
             selectedPlayerName = selectedPlayer?.name ?: "",
             activeBowName = activeBow?.name ?: "",
+            savedRoundsCount = allRounds.size,
+            onShareAllScores = {
+                shareAllRequest = PdfReportRequest.SummaryReport(
+                    title = "تقرير السكورات الكامل (جميع اللاعبين)",
+                    playerName = "",
+                    rounds = allRounds
+                )
+            },
             onSwitchPlayer = onSwitchPlayer,
             onQuickStart = { template -> onStartTemplate(template, activeBow?.name ?: "", selectedPlayer) },
             onOpenCustom = { showNewRoundSheet = true }
@@ -156,6 +166,13 @@ fun ScoreScreen(
         )
     }
 
+    shareAllRequest?.let { req ->
+        PdfReportSheet(
+            request = req,
+            onDismiss = { shareAllRequest = null }
+        )
+    }
+
     if (showNewRoundSheet) {
         NewRoundBottomSheet(
             defaultBowName = activeBow?.name ?: "",
@@ -172,26 +189,11 @@ fun ScoreScreen(
             session = activeSession,
             defaultBowName = activeSession.bowName.ifBlank { activeBow?.name ?: "" },
             isSaving = isSaving,
+            autoSharePdfEnabled = autoSharePdfEnabled,
+            onAutoSharePdfToggle = onAutoSharePdfToggle,
             onDismiss = { showSaveDialog = false },
-            onConfirmSave = { notes, weather, bowName, shareReport ->
-                if (shareReport) {
-                    val reportSession = activeSession.copy(
-                        notes = notes.trim().take(300),
-                        weather = weather,
-                        bowName = bowName.trim().take(60)
-                    )
-                    scope.launch {
-                        val result = ScorePdfExporter.exportAndShare(context, reportSession.toPdfReport())
-                        if (result.isFailure) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.pdf_export_error),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-                onSaveSession(notes, weather, bowName)
+            onConfirmSave = { notes, weather, bowName, autoShare ->
+                onSaveSession(notes, weather, bowName, autoShare)
                 showSaveDialog = false
             }
         )
@@ -226,6 +228,8 @@ fun ScoreScreen(
 private fun EmptyScoreStartView(
     selectedPlayerName: String,
     activeBowName: String,
+    savedRoundsCount: Int,
+    onShareAllScores: () -> Unit,
     onSwitchPlayer: () -> Unit,
     onQuickStart: (RoundTemplate) -> Unit,
     onOpenCustom: () -> Unit
@@ -319,6 +323,20 @@ private fun EmptyScoreStartView(
                                 text = if (selectedPlayerName.isNotBlank()) "تغيير اللاعب ($selectedPlayerName)" else "اختيار / إضافة لاعب"
                             )
                         }
+                        if (savedRoundsCount > 0) {
+                            OutlinedButton(
+                                onClick = onShareAllScores,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("score_start_share_all_button")
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("مشاركة جميع السكورات ($savedRoundsCount جولة)")
+                            }
+                        }
                     }
                 }
             }
@@ -405,25 +423,12 @@ private fun ActiveScoringView(
     onRequestSave: () -> Unit,
     onRequestDiscard: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    var isExportingPdf by remember { mutableStateOf(false) }
+    var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
     val exportCurrentPdf: () -> Unit = {
-        if (!isExportingPdf && session.totalArrowsRecorded > 0) {
-            isExportingPdf = true
-            scope.launch {
-                val result = ScorePdfExporter.exportAndShare(context, session.toPdfReport())
-                isExportingPdf = false
-                if (result.isFailure) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.pdf_export_error),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
+        if (session.totalArrowsRecorded > 0) {
+            pdfRequest = PdfReportRequest.SingleRound(session.toPdfReport())
         }
     }
 
@@ -485,22 +490,13 @@ private fun ActiveScoringView(
                             if (session.totalArrowsRecorded > 0) {
                                 IconButton(
                                     onClick = exportCurrentPdf,
-                                    enabled = !isExportingPdf,
                                     modifier = Modifier.testTag("export_active_pdf_icon_button")
                                 ) {
-                                    if (isExportingPdf) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            color = ArcheryGold,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Rounded.PictureAsPdf,
-                                            contentDescription = stringResource(R.string.cd_share_pdf),
-                                            tint = ArcheryGold
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.Rounded.PictureAsPdf,
+                                        contentDescription = stringResource(R.string.cd_share_pdf),
+                                        tint = ArcheryGold
+                                    )
                                 }
                             }
                             IconButton(
@@ -826,7 +822,6 @@ private fun ActiveScoringView(
                     )
                     TextButton(
                         onClick = exportCurrentPdf,
-                        enabled = !isExportingPdf,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("export_scorecard_pdf_button")
@@ -837,7 +832,7 @@ private fun ActiveScoringView(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_share_pdf))
+                        Text(stringResource(R.string.action_create_pdf_report))
                     }
                 }
             }
@@ -896,6 +891,13 @@ private fun ActiveScoringView(
                 }
             }
         }
+    }
+
+    pdfRequest?.let { req ->
+        PdfReportSheet(
+            request = req,
+            onDismiss = { pdfRequest = null }
+        )
     }
 }
 
@@ -1167,12 +1169,15 @@ private fun SaveRoundDialog(
     session: ActiveSession,
     defaultBowName: String,
     isSaving: Boolean,
+    autoSharePdfEnabled: Boolean,
+    onAutoSharePdfToggle: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onConfirmSave: (String, WeatherCondition, String, Boolean) -> Unit
 ) {
     var notes by remember { mutableStateOf(session.notes) }
     var bowName by remember { mutableStateOf(defaultBowName) }
     var weather by remember { mutableStateOf(session.weather) }
+    var shareAfterSave by remember(autoSharePdfEnabled) { mutableStateOf(autoSharePdfEnabled) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1213,34 +1218,41 @@ private fun SaveRoundDialog(
                         )
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "مشاركة تلقائية كـ PDF بعد الحفظ",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Text(
+                            text = "يفتح نافذة المشاركة فور حفظ الجولة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = shareAfterSave,
+                        onCheckedChange = { enabled ->
+                            shareAfterSave = enabled
+                            onAutoSharePdfToggle(enabled)
+                        },
+                        modifier = Modifier.testTag("save_dialog_auto_share_switch")
+                    )
+                }
             }
         },
         confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onConfirmSave(notes, weather, bowName, true) },
-                    enabled = !isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("confirm_save_and_share_report_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("حفظ وإرسال التقرير")
-                }
-                OutlinedButton(
-                    onClick = { onConfirmSave(notes, weather, bowName, false) },
-                    enabled = !isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("confirm_save_round_button")
-                ) {
-                    Text("حفظ فقط")
-                }
+            Button(
+                onClick = { onConfirmSave(notes, weather, bowName, shareAfterSave) },
+                enabled = !isSaving,
+                modifier = Modifier.testTag("confirm_save_round_button")
+            ) {
+                Text(if (shareAfterSave) "حفظ ومشاركة PDF" else "حفظ الآن")
             }
         },
         dismissButton = {

@@ -22,7 +22,13 @@
     <string name="cd_empty_range">رسم توضيحي للهدف في الميدان</string>
     <string name="cd_settings">الإعدادات والحساب</string>
     <string name="action_share_pdf">إرسال PDF</string>
-    <string name="cd_share_pdf">تصدير ومشاركة الملخص كملف PDF</string>
-    <string name="pdf_share_chooser">إرسال ملخص الجولة (PDF)</string>
+    <string name="action_save_pdf">حفظ PDF</string>
+    <string name="action_create_pdf_report">إنشاء تقرير PDF</string>
+    <string name="action_export_history_pdf">إنشاء تقرير PDF للسجل</string>
+    <string name="action_export_stats_pdf">تصدير تقرير الإحصائيات PDF</string>
+    <string name="cd_share_pdf">إنشاء ومشاركة تقرير PDF</string>
+    <string name="pdf_share_chooser">إرسال تقرير PDF</string>
     <string name="pdf_export_error">تعذر إنشاء ملف PDF، حاول مرة أخرى</string>
+    <string name="pdf_saved_success">تم حفظ تقرير PDF على الجهاز بنجاح</string>
+    <string name="pdf_generating">جاري إنشاء تقرير PDF...</string>
 </resources>
