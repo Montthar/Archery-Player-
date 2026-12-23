@@ -127,6 +127,8 @@ fun ScoreScreen(
     onDiscardSession: () -> Unit
 ) {
     val activeBow = remember(bows) { bows.firstOrNull { it.active } ?: bows.firstOrNull() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showNewRoundSheet by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
@@ -171,7 +173,24 @@ fun ScoreScreen(
             defaultBowName = activeSession.bowName.ifBlank { activeBow?.name ?: "" },
             isSaving = isSaving,
             onDismiss = { showSaveDialog = false },
-            onConfirmSave = { notes, weather, bowName ->
+            onConfirmSave = { notes, weather, bowName, shareReport ->
+                if (shareReport) {
+                    val reportSession = activeSession.copy(
+                        notes = notes.trim().take(300),
+                        weather = weather,
+                        bowName = bowName.trim().take(60)
+                    )
+                    scope.launch {
+                        val result = ScorePdfExporter.exportAndShare(context, reportSession.toPdfReport())
+                        if (result.isFailure) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.pdf_export_error),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
                 onSaveSession(notes, weather, bowName)
                 showSaveDialog = false
             }
@@ -1149,7 +1168,7 @@ private fun SaveRoundDialog(
     defaultBowName: String,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onConfirmSave: (String, WeatherCondition, String) -> Unit
+    onConfirmSave: (String, WeatherCondition, String, Boolean) -> Unit
 ) {
     var notes by remember { mutableStateOf(session.notes) }
     var bowName by remember { mutableStateOf(defaultBowName) }
@@ -1197,12 +1216,31 @@ private fun SaveRoundDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onConfirmSave(notes, weather, bowName) },
-                enabled = !isSaving,
-                modifier = Modifier.testTag("confirm_save_round_button")
-            ) {
-                Text("حفظ الآن")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onConfirmSave(notes, weather, bowName, true) },
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("confirm_save_and_share_report_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("حفظ وإرسال التقرير")
+                }
+                OutlinedButton(
+                    onClick = { onConfirmSave(notes, weather, bowName, false) },
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("confirm_save_round_button")
+                ) {
+                    Text("حفظ فقط")
+                }
             }
         },
         dismissButton = {
