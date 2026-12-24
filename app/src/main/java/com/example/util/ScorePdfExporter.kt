@@ -52,16 +52,18 @@ data class PdfRoundReport(
     val notes: String,
     val ends: List<List<String>>,
     val hitDots: List<Triple<Float, Float, String>>,
-    val dateMillis: Long
+    val dateMillis: Long,
+    val playerDescription: String = "",
+    val playerPhotoPath: String = ""
 )
 
-fun ArcheryRound.toPdfReport(): PdfRoundReport {
+fun ArcheryRound.toPdfReport(player: com.example.data.PlayerProfile? = null): PdfRoundReport {
     val planned = (arrowsPerEnd * totalEnds).coerceAtLeast(arrowsCount)
     val parsed = parsedEnds.filter { it.isNotEmpty() }
     val dots = arrowHits.mapNotNull { parseHitTriple(it) }
     return PdfRoundReport(
         title = title.ifBlank { "جولة رماية" },
-        playerName = playerName,
+        playerName = player?.name?.ifBlank { playerName } ?: playerName,
         roundTypeLabel = RoundType.safeFrom(roundType).labelAr,
         distanceMeters = distanceMeters.toInt(),
         targetFace = TargetFaceType.safeFrom(targetFace),
@@ -80,11 +82,13 @@ fun ArcheryRound.toPdfReport(): PdfRoundReport {
         notes = notes,
         ends = parsed,
         hitDots = dots,
-        dateMillis = if (createdAtMillis > 0L) createdAtMillis else System.currentTimeMillis()
+        dateMillis = if (createdAtMillis > 0L) createdAtMillis else System.currentTimeMillis(),
+        playerDescription = player?.description.orEmpty(),
+        playerPhotoPath = player?.photoPath.orEmpty()
     )
 }
 
-fun ActiveSession.toPdfReport(): PdfRoundReport {
+fun ActiveSession.toPdfReport(player: com.example.data.PlayerProfile? = null): PdfRoundReport {
     val displayEnds = allEndsForDisplay.filter { it.isNotEmpty() }
     val dots = allRecordedArrows.mapNotNull { shot ->
         val x = shot.normX
@@ -93,7 +97,7 @@ fun ActiveSession.toPdfReport(): PdfRoundReport {
     }
     return PdfRoundReport(
         title = title.ifBlank { "جولة رماية" },
-        playerName = playerName,
+        playerName = player?.name?.ifBlank { playerName } ?: playerName,
         roundTypeLabel = roundType.labelAr,
         distanceMeters = distanceMeters,
         targetFace = targetFace,
@@ -112,7 +116,9 @@ fun ActiveSession.toPdfReport(): PdfRoundReport {
         notes = notes,
         ends = displayEnds.map { end -> end.map { it.token } },
         hitDots = dots,
-        dateMillis = System.currentTimeMillis()
+        dateMillis = System.currentTimeMillis(),
+        playerDescription = player?.description.orEmpty(),
+        playerPhotoPath = player?.photoPath.orEmpty()
     )
 }
 
@@ -136,18 +142,21 @@ object ScorePdfExporter {
 
     suspend fun createSingleRoundPdf(
         context: Context,
-        report: PdfRoundReport
+        report: PdfRoundReport,
+        includePlayerPhoto: Boolean = true
     ): File = withContext(Dispatchers.IO) {
-        generatePdfFile(context, report)
+        generatePdfFile(context, report, includePlayerPhoto)
     }
 
     suspend fun createSummaryReportPdf(
         context: Context,
         title: String,
         playerName: String,
-        rounds: List<ArcheryRound>
+        rounds: List<ArcheryRound>,
+        players: List<com.example.data.PlayerProfile> = emptyList(),
+        includePlayerPhoto: Boolean = true
     ): File = withContext(Dispatchers.IO) {
-        SummaryReportPdfGenerator.generate(context, title, playerName, rounds)
+        SummaryReportPdfGenerator.generate(context, title, playerName, rounds, players, includePlayerPhoto)
     }
 
     suspend fun copyPdfToUri(
@@ -188,9 +197,10 @@ object ScorePdfExporter {
 
     suspend fun exportAndShare(
         context: Context,
-        report: PdfRoundReport
+        report: PdfRoundReport,
+        includePlayerPhoto: Boolean = true
     ): Result<Unit> = runCatching {
-        val pdfFile = createSingleRoundPdf(context, report)
+        val pdfFile = createSingleRoundPdf(context, report, includePlayerPhoto)
         sharePdfFile(
             context = context,
             pdfFile = pdfFile,
@@ -199,7 +209,11 @@ object ScorePdfExporter {
         )
     }
 
-    internal fun generatePdfFile(context: Context, report: PdfRoundReport): File {
+    internal fun generatePdfFile(
+        context: Context,
+        report: PdfRoundReport,
+        includePlayerPhoto: Boolean = true
+    ): File {
         val pdfDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
         // Remove stale generated PDFs older than 24 hours
         val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
@@ -284,14 +298,31 @@ object ScorePdfExporter {
             }
             canvas.drawText(dateFormatted, MARGIN, 52f, datePaint)
 
+            // Optional circular player photo in hero banner
+            var headerPhotoInset = 0f
+            if (includePlayerPhoto && report.playerPhotoPath.isNotBlank()) {
+                val bmp = PlayerPhotoHelper.loadCircularBitmap(report.playerPhotoPath, 128)
+                if (bmp != null) {
+                    val d = 58f
+                    val left = PAGE_WIDTH - MARGIN - d
+                    val top = 24f
+                    canvas.drawBitmap(bmp, null, RectF(left, top, left + d, top + d), null)
+                    strokePaint.color = COLOR_GOLD
+                    strokePaint.strokeWidth = 2.2f
+                    canvas.drawCircle(left + d / 2f, top + d / 2f, d / 2f, strokePaint)
+                    bmp.recycle()
+                    headerPhotoInset = d + 14f
+                }
+            }
+
             // Round title & subtitle on right (RTL)
             drawRtlText(
                 canvas = canvas,
                 text = report.title,
                 x = MARGIN + 130f,
-                y = 22f,
-                width = CONTENT_WIDTH - 130f,
-                textSize = 20f,
+                y = 20f,
+                width = CONTENT_WIDTH - 130f - headerPhotoInset,
+                textSize = 19f,
                 color = COLOR_WHITE,
                 typeface = arabicBold,
                 align = Layout.Alignment.ALIGN_NORMAL
@@ -305,9 +336,9 @@ object ScorePdfExporter {
                 canvas = canvas,
                 text = subtitleParts,
                 x = MARGIN,
-                y = 58f,
-                width = CONTENT_WIDTH,
-                textSize = 12f,
+                y = 54f,
+                width = CONTENT_WIDTH - headerPhotoInset,
+                textSize = 11.5f,
                 color = COLOR_GOLD,
                 typeface = arabicBold,
                 align = Layout.Alignment.ALIGN_NORMAL
@@ -316,14 +347,15 @@ object ScorePdfExporter {
                 add("الهدف: ${report.targetFace.labelAr}")
                 add("الحالة: ${report.weatherLabel}")
                 if (report.bowName.isNotBlank()) add("القوس: ${report.bowName}")
+                if (report.playerDescription.isNotBlank()) add(report.playerDescription.take(40))
             }.joinToString("  •  ")
             drawRtlText(
                 canvas = canvas,
                 text = metaLine,
                 x = MARGIN,
-                y = 82f,
-                width = CONTENT_WIDTH,
-                textSize = 10.5f,
+                y = 78f,
+                width = CONTENT_WIDTH - headerPhotoInset,
+                textSize = 10f,
                 color = COLOR_LIGHT_TEXT,
                 typeface = arabicRegular,
                 align = Layout.Alignment.ALIGN_NORMAL

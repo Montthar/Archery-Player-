@@ -15,6 +15,11 @@ class ArcheryRepository(private val dao: ArcheryDao) {
                     name = it.name,
                     bowType = it.bowType,
                     clubOrNote = it.clubOrNote,
+                    description = it.description,
+                    photoPath = it.photoPath,
+                    isPinned = it.isPinned,
+                    preferredDistance = it.preferredDistance,
+                    preferredArrowsPerEnd = it.preferredArrowsPerEnd,
                     createdAtMillis = it.createdAtMillis,
                     updatedAtMillis = it.updatedAtMillis
                 )
@@ -25,11 +30,19 @@ class ArcheryRepository(private val dao: ArcheryDao) {
         name: String,
         bowType: BowType,
         clubOrNote: String,
+        description: String = "",
+        photoPath: String = "",
+        isPinned: Boolean = false,
+        preferredDistance: Int = 18,
+        preferredArrowsPerEnd: Int = 6,
         existingId: String? = null
     ): Result<String> = try {
         val safeName = name.trim().take(60)
         require(safeName.isNotEmpty()) { "يرجى إدخال اسم اللاعب" }
         val safeNote = clubOrNote.trim().take(120)
+        val safeDesc = description.trim().take(300)
+        val safeDist = preferredDistance.coerceIn(1, 150)
+        val safeArrows = preferredArrowsPerEnd.coerceIn(1, 12)
         val now = System.currentTimeMillis()
         if (existingId.isNullOrBlank()) {
             val newId = UUID.randomUUID().toString()
@@ -39,15 +52,40 @@ class ArcheryRepository(private val dao: ArcheryDao) {
                     name = safeName,
                     bowType = bowType.name,
                     clubOrNote = safeNote,
+                    description = safeDesc,
+                    photoPath = photoPath,
+                    isPinned = isPinned,
+                    preferredDistance = safeDist,
+                    preferredArrowsPerEnd = safeArrows,
                     createdAtMillis = now,
                     updatedAtMillis = now
                 )
             )
             Result.success(newId)
         } else {
-            dao.updatePlayer(existingId, safeName, bowType.name, safeNote, now)
+            dao.updatePlayerFull(
+                id = existingId,
+                name = safeName,
+                bowType = bowType.name,
+                clubOrNote = safeNote,
+                description = safeDesc,
+                photoPath = photoPath,
+                isPinned = isPinned,
+                preferredDistance = safeDist,
+                preferredArrowsPerEnd = safeArrows,
+                updatedAt = now
+            )
             Result.success(existingId)
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun setPlayerPinned(playerId: String, isPinned: Boolean): Result<Unit> = try {
+        dao.setPlayerPinned(playerId, isPinned, System.currentTimeMillis())
+        Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -140,6 +178,38 @@ class ArcheryRepository(private val dao: ArcheryDao) {
         weather: WeatherCondition
     ): Result<Unit> = try {
         dao.updateRoundNotes(roundId, notes.trim().take(300), weather.name, System.currentTimeMillis())
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun updateRoundEnds(
+        roundId: String,
+        endsTokens: List<List<String>>
+    ): Result<Unit> = try {
+        val cleaned = endsTokens.map { end -> end.filter { it.isNotBlank() } }.filter { it.isNotEmpty() }
+        val allTokens = cleaned.flatten()
+        val totalScore = allTokens.sumOf { tokenToPoints(it).toLong() }
+        val arrowsCount = allTokens.size.toLong()
+        val xCount = allTokens.count { it.equals("X", ignoreCase = true) }.toLong()
+        val tenCount = allTokens.count { it.equals("X", ignoreCase = true) || it == "10" }.toLong()
+        val missCount = allTokens.count { it.equals("M", ignoreCase = true) }.toLong()
+        val avg = if (arrowsCount > 0L) (totalScore.toDouble() / arrowsCount.toDouble()).coerceIn(0.0, 10.0) else 0.0
+        val encoded = cleaned.joinToString("\n") { it.joinToString(",") }
+        dao.updateRoundScores(
+            id = roundId,
+            endsCount = cleaned.size.toLong(),
+            arrowsCount = arrowsCount,
+            totalScore = totalScore,
+            xCount = xCount,
+            tenCount = tenCount,
+            missCount = missCount,
+            averageArrow = avg,
+            endsScoresEncoded = encoded,
+            updatedAt = System.currentTimeMillis()
+        )
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e

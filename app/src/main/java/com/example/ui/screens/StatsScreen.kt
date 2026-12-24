@@ -68,7 +68,9 @@ import com.example.viewmodel.computeStats
 @Composable
 fun StatsScreen(
     selectedPlayer: PlayerProfile?,
-    roundsState: UiState<List<ArcheryRound>>
+    roundsState: UiState<List<ArcheryRound>>,
+    allPlayers: List<PlayerProfile> = emptyList(),
+    includePhotoInPdfDefault: Boolean = true
 ) {
     var filterByPlayerOnly by remember(selectedPlayer?.id) { mutableStateOf(selectedPlayer != null) }
     var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
@@ -158,7 +160,8 @@ fun StatsScreen(
                             pdfRequest = PdfReportRequest.SummaryReport(
                                 title = title,
                                 playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
-                                rounds = filteredRounds
+                                rounds = filteredRounds,
+                                players = allPlayers
                             )
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -282,6 +285,7 @@ fun StatsScreen(
             pdfRequest?.let { req ->
                 PdfReportSheet(
                     request = req,
+                    defaultIncludePhoto = includePhotoInPdfDefault,
                     onDismiss = { pdfRequest = null }
                 )
             }

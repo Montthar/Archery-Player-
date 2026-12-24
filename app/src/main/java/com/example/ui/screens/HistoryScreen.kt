@@ -85,7 +85,10 @@ import java.util.Locale
 fun HistoryScreen(
     selectedPlayer: PlayerProfile?,
     roundsState: UiState<List<ArcheryRound>>,
+    allPlayers: List<PlayerProfile> = emptyList(),
+    includePhotoInPdfDefault: Boolean = true,
     onUpdateNotes: (String, String, WeatherCondition) -> Unit,
+    onUpdateRoundEnds: (String, List<List<String>>) -> Unit = { _, _ -> },
     onDeleteRound: (String) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf<RoundType?>(null) }
@@ -190,7 +193,8 @@ fun HistoryScreen(
                                 pdfRequest = PdfReportRequest.SummaryReport(
                                     title = reportTitle,
                                     playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
-                                    rounds = filtered
+                                    rounds = filtered,
+                                    players = allPlayers
                                 )
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -252,7 +256,8 @@ fun HistoryScreen(
                             round = round,
                             onClick = { selectedRound = round },
                             onExportPdfClick = {
-                                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport())
+                                val owner = allPlayers.firstOrNull { it.id == round.playerId }
+                                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport(owner))
                             },
                             onDeleteClick = { roundToDelete = round }
                         )
@@ -263,11 +268,19 @@ fun HistoryScreen(
     }
 
     selectedRound?.let { round ->
+        val owner = allPlayers.firstOrNull { it.id == round.playerId }
         RoundDetailBottomSheet(
             round = round,
             onDismiss = { selectedRound = null },
             onExportPdf = {
-                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport())
+                pdfRequest = PdfReportRequest.SingleRound(round.toPdfReport(owner))
+            },
+            onDeleteEnd = { endIdx ->
+                val remainingEnds = round.parsedEnds.toMutableList().apply {
+                    if (endIdx in indices) removeAt(endIdx)
+                }
+                onUpdateRoundEnds(round.id, remainingEnds)
+                selectedRound = null
             },
             onUpdateNotes = { notes, weather ->
                 onUpdateNotes(round.id, notes, weather)
@@ -283,6 +296,7 @@ fun HistoryScreen(
     pdfRequest?.let { req ->
         PdfReportSheet(
             request = req,
+            defaultIncludePhoto = includePhotoInPdfDefault,
             onDismiss = { pdfRequest = null }
         )
     }
@@ -425,6 +439,7 @@ private fun RoundDetailBottomSheet(
     round: ArcheryRound,
     onDismiss: () -> Unit,
     onExportPdf: () -> Unit,
+    onDeleteEnd: (Int) -> Unit,
     onUpdateNotes: (String, WeatherCondition) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -570,6 +585,17 @@ private fun RoundDetailBottomSheet(
                         style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
                         color = MaterialTheme.colorScheme.primary
                     )
+                    IconButton(
+                        onClick = { onDeleteEnd(idx) },
+                        modifier = Modifier.testTag("delete_saved_end_$idx")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "حذف هذا الإرسال",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

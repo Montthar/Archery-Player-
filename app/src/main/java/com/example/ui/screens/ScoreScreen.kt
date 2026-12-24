@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
@@ -116,8 +117,11 @@ fun ScoreScreen(
     scoringMode: ScoringInputMode,
     isSaving: Boolean,
     bows: List<BowProfile>,
+    allPlayers: List<PlayerProfile> = emptyList(),
     allRounds: List<ArcheryRound> = emptyList(),
     autoSharePdfEnabled: Boolean = false,
+    includePhotoInPdfDefault: Boolean = true,
+    scoringHapticsEnabled: Boolean = true,
     onAutoSharePdfToggle: (Boolean) -> Unit = {},
     onSwitchPlayer: () -> Unit,
     onStartTemplate: (RoundTemplate, String, PlayerProfile?) -> Unit,
@@ -125,6 +129,8 @@ fun ScoreScreen(
     onModeChange: (ScoringInputMode) -> Unit,
     onRecordArrow: (String, Float?, Float?) -> Unit,
     onUndo: () -> Unit,
+    onDeleteEnd: (Int) -> Unit = {},
+    onDeleteArrow: (Int, Int) -> Unit = { _, _ -> },
     onNextEnd: () -> Unit,
     onSaveSession: (String, WeatherCondition, String, Boolean) -> Unit,
     onDiscardSession: () -> Unit
@@ -142,9 +148,10 @@ fun ScoreScreen(
             savedRoundsCount = allRounds.size,
             onShareAllScores = {
                 shareAllRequest = PdfReportRequest.SummaryReport(
-                    title = "تقرير السكورات الكامل (جميع اللاعبين)",
+                    title = "تقرير الإرسالات الكامل (جميع اللاعبين)",
                     playerName = "",
-                    rounds = allRounds
+                    rounds = allRounds,
+                    players = allPlayers
                 )
             },
             onSwitchPlayer = onSwitchPlayer,
@@ -154,12 +161,17 @@ fun ScoreScreen(
     } else {
         ActiveScoringView(
             session = activeSession,
+            playerProfile = allPlayers.firstOrNull { it.id == activeSession.playerId } ?: selectedPlayer,
             scoringMode = scoringMode,
             isSaving = isSaving,
+            includePhotoInPdfDefault = includePhotoInPdfDefault,
+            scoringHapticsEnabled = scoringHapticsEnabled,
             onSwitchPlayer = onSwitchPlayer,
             onModeChange = onModeChange,
             onRecordArrow = onRecordArrow,
             onUndo = onUndo,
+            onDeleteEnd = onDeleteEnd,
+            onDeleteArrow = onDeleteArrow,
             onNextEnd = onNextEnd,
             onRequestSave = { showSaveDialog = true },
             onRequestDiscard = { showDiscardDialog = true }
@@ -169,6 +181,7 @@ fun ScoreScreen(
     shareAllRequest?.let { req ->
         PdfReportSheet(
             request = req,
+            defaultIncludePhoto = includePhotoInPdfDefault,
             onDismiss = { shareAllRequest = null }
         )
     }
@@ -176,6 +189,8 @@ fun ScoreScreen(
     if (showNewRoundSheet) {
         NewRoundBottomSheet(
             defaultBowName = activeBow?.name ?: "",
+            defaultDistance = selectedPlayer?.preferredDistance ?: 18,
+            defaultArrowsPerEnd = selectedPlayer?.preferredArrowsPerEnd ?: 6,
             onDismiss = { showNewRoundSheet = false },
             onCreate = { title, type, dist, face, arrowsPerEnd, totalEnds, weather, bowName ->
                 onStartCustom(title, type, dist, face, arrowsPerEnd, totalEnds, weather, bowName, selectedPlayer)
@@ -413,12 +428,17 @@ private fun EmptyScoreStartView(
 @Composable
 private fun ActiveScoringView(
     session: ActiveSession,
+    playerProfile: PlayerProfile?,
     scoringMode: ScoringInputMode,
     isSaving: Boolean,
+    includePhotoInPdfDefault: Boolean,
+    scoringHapticsEnabled: Boolean,
     onSwitchPlayer: () -> Unit,
     onModeChange: (ScoringInputMode) -> Unit,
     onRecordArrow: (String, Float?, Float?) -> Unit,
     onUndo: () -> Unit,
+    onDeleteEnd: (Int) -> Unit,
+    onDeleteArrow: (Int, Int) -> Unit,
     onNextEnd: () -> Unit,
     onRequestSave: () -> Unit,
     onRequestDiscard: () -> Unit
@@ -428,7 +448,7 @@ private fun ActiveScoringView(
 
     val exportCurrentPdf: () -> Unit = {
         if (session.totalArrowsRecorded > 0) {
-            pdfRequest = PdfReportRequest.SingleRound(session.toPdfReport())
+            pdfRequest = PdfReportRequest.SingleRound(session.toPdfReport(playerProfile))
         }
     }
 
@@ -693,7 +713,9 @@ private fun ActiveScoringView(
                     ArcheryScoreKeypad(
                         faceType = session.targetFace,
                         onKeyTap = { token ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (scoringHapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             onRecordArrow(token, null, null)
                         }
                     )
@@ -871,8 +893,14 @@ private fun ActiveScoringView(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(endArrows) { arrow ->
-                                ScoreBadgeChip(token = arrow.token, sizeDp = 28)
+                            itemsIndexed(endArrows) { arrowIdx, arrow ->
+                                Box(
+                                    modifier = Modifier.clickable {
+                                        onDeleteArrow(index, arrowIdx)
+                                    }
+                                ) {
+                                    ScoreBadgeChip(token = arrow.token, sizeDp = 30)
+                                }
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -887,6 +915,17 @@ private fun ActiveScoringView(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        IconButton(
+                            onClick = { onDeleteEnd(index) },
+                            modifier = Modifier.testTag("delete_active_end_$index")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "حذف الإرسال",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -896,6 +935,7 @@ private fun ActiveScoringView(
     pdfRequest?.let { req ->
         PdfReportSheet(
             request = req,
+            defaultIncludePhoto = includePhotoInPdfDefault,
             onDismiss = { pdfRequest = null }
         )
     }
@@ -1034,15 +1074,17 @@ private fun ArcheryScoreKeypad(
 @Composable
 private fun NewRoundBottomSheet(
     defaultBowName: String,
+    defaultDistance: Int = 18,
+    defaultArrowsPerEnd: Int = 6,
     onDismiss: () -> Unit,
     onCreate: (String, RoundType, Int, TargetFaceType, Int, Int, WeatherCondition, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf("جولة تدريبية") }
     var roundType by remember { mutableStateOf(RoundType.TRAINING) }
-    var distanceText by remember { mutableStateOf("18") }
+    var distanceText by remember { mutableStateOf(defaultDistance.toString()) }
     var targetFace by remember { mutableStateOf(TargetFaceType.FULL_10_RING) }
-    var arrowsPerEnd by remember { mutableIntStateOf(6) }
+    var arrowsPerEnd by remember { mutableIntStateOf(defaultArrowsPerEnd.coerceIn(1, 12)) }
     var totalEnds by remember { mutableIntStateOf(10) }
     var weather by remember { mutableStateOf(WeatherCondition.INDOOR) }
     var bowName by remember { mutableStateOf(defaultBowName) }

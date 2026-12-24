@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "players")
@@ -18,6 +20,11 @@ data class PlayerEntity(
     val name: String,
     val bowType: String,
     val clubOrNote: String,
+    val description: String = "",
+    val photoPath: String = "",
+    val isPinned: Boolean = false,
+    val preferredDistance: Int = 18,
+    val preferredArrowsPerEnd: Int = 6,
     val createdAtMillis: Long,
     val updatedAtMillis: Long
 )
@@ -80,15 +87,41 @@ data class SightMarkEntity(
 
 @Dao
 interface ArcheryDao {
-    // Players
-    @Query("SELECT * FROM players ORDER BY createdAtMillis ASC")
+    // Players (pinned first, then creation order)
+    @Query("SELECT * FROM players ORDER BY isPinned DESC, createdAtMillis ASC")
     fun observePlayers(): Flow<List<PlayerEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlayer(player: PlayerEntity)
 
-    @Query("UPDATE players SET name = :name, bowType = :bowType, clubOrNote = :clubOrNote, updatedAtMillis = :updatedAt WHERE id = :id")
-    suspend fun updatePlayer(id: String, name: String, bowType: String, clubOrNote: String, updatedAt: Long)
+    @Query(
+        """UPDATE players SET
+            name = :name,
+            bowType = :bowType,
+            clubOrNote = :clubOrNote,
+            description = :description,
+            photoPath = :photoPath,
+            isPinned = :isPinned,
+            preferredDistance = :preferredDistance,
+            preferredArrowsPerEnd = :preferredArrowsPerEnd,
+            updatedAtMillis = :updatedAt
+        WHERE id = :id"""
+    )
+    suspend fun updatePlayerFull(
+        id: String,
+        name: String,
+        bowType: String,
+        clubOrNote: String,
+        description: String,
+        photoPath: String,
+        isPinned: Boolean,
+        preferredDistance: Int,
+        preferredArrowsPerEnd: Int,
+        updatedAt: Long
+    )
+
+    @Query("UPDATE players SET isPinned = :isPinned, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun setPlayerPinned(id: String, isPinned: Boolean, updatedAt: Long)
 
     @Query("DELETE FROM players WHERE id = :id")
     suspend fun deletePlayer(id: String)
@@ -97,11 +130,40 @@ interface ArcheryDao {
     @Query("SELECT * FROM rounds ORDER BY createdAtMillis DESC")
     fun observeRounds(): Flow<List<RoundEntity>>
 
+    @Query("SELECT * FROM rounds WHERE id = :id LIMIT 1")
+    suspend fun getRoundById(id: String): RoundEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRound(round: RoundEntity)
 
     @Query("UPDATE rounds SET notes = :notes, weather = :weather, updatedAtMillis = :updatedAt WHERE id = :id")
     suspend fun updateRoundNotes(id: String, notes: String, weather: String, updatedAt: Long)
+
+    @Query(
+        """UPDATE rounds SET
+            endsCount = :endsCount,
+            arrowsCount = :arrowsCount,
+            totalScore = :totalScore,
+            xCount = :xCount,
+            tenCount = :tenCount,
+            missCount = :missCount,
+            averageArrow = :averageArrow,
+            endsScoresEncoded = :endsScoresEncoded,
+            updatedAtMillis = :updatedAt
+        WHERE id = :id"""
+    )
+    suspend fun updateRoundScores(
+        id: String,
+        endsCount: Long,
+        arrowsCount: Long,
+        totalScore: Long,
+        xCount: Long,
+        tenCount: Long,
+        missCount: Long,
+        averageArrow: Double,
+        endsScoresEncoded: String,
+        updatedAt: Long
+    )
 
     @Query("DELETE FROM rounds WHERE id = :id")
     suspend fun deleteRound(id: String)
@@ -140,7 +202,7 @@ interface ArcheryDao {
         BowEntity::class,
         SightMarkEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ArcheryDatabase : RoomDatabase() {
@@ -150,13 +212,26 @@ abstract class ArcheryDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ArcheryDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE players ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE players ADD COLUMN photoPath TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE players ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE players ADD COLUMN preferredDistance INTEGER NOT NULL DEFAULT 18")
+                db.execSQL("ALTER TABLE players ADD COLUMN preferredArrowsPerEnd INTEGER NOT NULL DEFAULT 6")
+            }
+        }
+
         fun getInstance(context: Context): ArcheryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     ArcheryDatabase::class.java,
                     "archery_player.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

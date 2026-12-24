@@ -1,9 +1,9 @@
 package com.example.data
 
 enum class ThemeMode(val labelAr: String) {
-    SYSTEM("تلقائي"),
-    LIGHT("نهاري"),
-    DARK("ليلي")
+    SYSTEM("لون النظام"),
+    LIGHT("فاتح"),
+    DARK("داكن")
 }
 
 enum class RoundType(val labelAr: String, val shortAr: String) {
@@ -65,6 +65,11 @@ data class PlayerProfile(
     val name: String = "",
     val bowType: String = BowType.RECURVE.name,
     val clubOrNote: String = "",
+    val description: String = "",
+    val photoPath: String = "",
+    val isPinned: Boolean = false,
+    val preferredDistance: Int = 18,
+    val preferredArrowsPerEnd: Int = 6,
     val createdAtMillis: Long = 0L,
     val updatedAtMillis: Long = 0L
 )

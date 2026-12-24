@@ -14,6 +14,10 @@ import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.ArcheryRound
+import com.example.data.BowType
+import com.example.data.PlayerProfile
+import com.example.data.WeatherCondition
+import com.example.data.tokenToPoints
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -23,7 +27,7 @@ import java.util.Locale
 internal object SummaryReportPdfGenerator {
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
-    private const val MARGIN = 32f
+    private const val MARGIN = 30f
     private const val CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 
     private val COLOR_NAVY = Color.parseColor("#0F172A")
@@ -42,7 +46,9 @@ internal object SummaryReportPdfGenerator {
         context: Context,
         title: String,
         playerName: String,
-        rounds: List<ArcheryRound>
+        rounds: List<ArcheryRound>,
+        players: List<PlayerProfile> = emptyList(),
+        includePlayerPhoto: Boolean = true
     ): File {
         val pdfDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
@@ -52,7 +58,7 @@ internal object SummaryReportPdfGenerator {
 
         val now = System.currentTimeMillis()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
-        val outFile = File(pdfDir, "archery_summary_${stamp}.pdf")
+        val outFile = File(pdfDir, "archery_full_report_${stamp}.pdf")
 
         val arabicRegular = runCatching {
             ResourcesCompat.getFont(context, R.font.cairo)
@@ -64,7 +70,9 @@ internal object SummaryReportPdfGenerator {
         val numericBold = Typeface.create(numericRegular, Typeface.BOLD)
 
         val dateFormatted = SimpleDateFormat("dd/MM/yyyy  HH:mm", Locale.US).format(Date(now))
-        val rowDateFormat = SimpleDateFormat("dd/MM/yy", Locale.US)
+        val roundDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US)
+
+        val playersById = players.associateBy { it.id }
 
         val totalRounds = rounds.size
         val totalEnds = rounds.sumOf { it.endsCount }
@@ -90,19 +98,19 @@ internal object SummaryReportPdfGenerator {
             fun finishPage() {
                 strokePaint.color = COLOR_BORDER
                 strokePaint.strokeWidth = 0.7f
-                canvas.drawLine(MARGIN, PAGE_HEIGHT - 38f, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 38f, strokePaint)
+                canvas.drawLine(MARGIN, PAGE_HEIGHT - 36f, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 36f, strokePaint)
                 val pPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = COLOR_MUTED
                     textSize = 9.5f
                     typeface = numericRegular
                     textAlign = Paint.Align.LEFT
                 }
-                canvas.drawText("Page $pageNumber  •  $dateFormatted", MARGIN, PAGE_HEIGHT - 22f, pPaint)
+                canvas.drawText("Page $pageNumber  •  $dateFormatted", MARGIN, PAGE_HEIGHT - 20f, pPaint)
                 drawRtlText(
                     canvas,
-                    "تقرير شامل تم إنشاؤه بواسطة Archery Player",
+                    "تقرير الإرسالات الكامل — Archery Player",
                     MARGIN,
-                    PAGE_HEIGHT - 32f,
+                    PAGE_HEIGHT - 30f,
                     CONTENT_WIDTH,
                     9.5f,
                     COLOR_MUTED,
@@ -119,28 +127,28 @@ internal object SummaryReportPdfGenerator {
                 page = document.startPage(pageInfo)
                 canvas = page.canvas
                 bgPaint.color = COLOR_NAVY
-                canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 46f, bgPaint)
+                canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 44f, bgPaint)
                 bgPaint.color = COLOR_GOLD
-                canvas.drawRect(0f, 46f, PAGE_WIDTH.toFloat(), 49f, bgPaint)
+                canvas.drawRect(0f, 44f, PAGE_WIDTH.toFloat(), 47f, bgPaint)
                 drawRtlText(
                     canvas,
-                    "$title — تابع سجل الجولات",
+                    "$title — تابع تفاصيل اللاعبين والإرسالات",
                     MARGIN,
-                    13f,
+                    12f,
                     CONTENT_WIDTH,
-                    13f,
+                    12.5f,
                     COLOR_WHITE,
                     arabicBold,
                     Layout.Alignment.ALIGN_NORMAL
                 )
-                return 66f
+                return 62f
             }
 
             // Hero Header
             bgPaint.color = COLOR_NAVY
-            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 104f, bgPaint)
+            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 98f, bgPaint)
             bgPaint.color = COLOR_GOLD
-            canvas.drawRect(0f, 104f, PAGE_WIDTH.toFloat(), 108f, bgPaint)
+            canvas.drawRect(0f, 98f, PAGE_WIDTH.toFloat(), 102f, bgPaint)
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_GOLD
@@ -151,50 +159,50 @@ internal object SummaryReportPdfGenerator {
             canvas.drawText("ARCHERY PLAYER", MARGIN, 34f, brandPaint)
             val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_LIGHT_TEXT
-                textSize = 10f
+                textSize = 9.5f
                 typeface = numericRegular
                 textAlign = Paint.Align.LEFT
             }
-            canvas.drawText(dateFormatted, MARGIN, 52f, datePaint)
+            canvas.drawText(dateFormatted, MARGIN, 50f, datePaint)
 
             drawRtlText(
                 canvas,
                 title,
-                MARGIN + 130f,
-                22f,
-                CONTENT_WIDTH - 130f,
-                19f,
+                MARGIN + 128f,
+                20f,
+                CONTENT_WIDTH - 128f,
+                18f,
                 COLOR_WHITE,
                 arabicBold,
                 Layout.Alignment.ALIGN_NORMAL
             )
             val subtitle = buildString {
                 if (playerName.isNotBlank()) append("اللاعب: $playerName   •   ")
-                append("عدد الجولات: $totalRounds")
+                append("الجولات: $totalRounds   •   الإرسالات: $totalEnds   •   السهام: $totalArrows")
             }
             drawRtlText(
                 canvas,
                 subtitle,
                 MARGIN,
-                60f,
+                58f,
                 CONTENT_WIDTH,
-                12f,
+                11.5f,
                 COLOR_GOLD,
                 arabicBold,
                 Layout.Alignment.ALIGN_NORMAL
             )
 
-            var cursorY = 126f
+            var cursorY = 118f
 
-            // Overall KPI Card (2 rows x 4 cols)
-            val cardRect = RectF(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + 104f)
+            // Overall KPI Card
+            val cardRect = RectF(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + 96f)
             bgPaint.color = COLOR_NAVY_CARD
             canvas.drawRoundRect(cardRect, 14f, 14f, bgPaint)
 
             val kpis = listOf(
-                Triple("إجمالي الجولات", "$totalRounds", Color.WHITE),
-                Triple("إجمالي الإرسالات", "$totalEnds", Color.parseColor("#38BDF8")),
-                Triple("إجمالي السهام", "$totalArrows", Color.parseColor("#4ADE80")),
+                Triple("الجولات", "$totalRounds", Color.WHITE),
+                Triple("الإرسالات", "$totalEnds", Color.parseColor("#38BDF8")),
+                Triple("السهام", "$totalArrows", Color.parseColor("#4ADE80")),
                 Triple("مجموع النقاط", "$totalPoints", COLOR_GOLD),
                 Triple("أعلى مجموع", "$bestScore", COLOR_GOLD),
                 Triple("أعلى معدل", String.format(Locale.US, "%.2f", bestAvg), Color.parseColor("#4ADE80")),
@@ -206,177 +214,249 @@ internal object SummaryReportPdfGenerator {
                 val row = idx / 4
                 val col = 3 - (idx % 4)
                 val cx = MARGIN + 8f + col * cellW
-                val cy = cursorY + 12f + row * 44f
-                drawRtlText(
-                    canvas,
-                    label,
-                    cx,
-                    cy,
-                    cellW - 4f,
-                    9.5f,
-                    COLOR_LIGHT_TEXT,
-                    arabicRegular,
-                    Layout.Alignment.ALIGN_CENTER
-                )
+                val cy = cursorY + 10f + row * 41f
+                drawRtlText(canvas, label, cx, cy, cellW - 4f, 9f, COLOR_LIGHT_TEXT, arabicRegular, Layout.Alignment.ALIGN_CENTER)
                 val vPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     this.color = color
-                    textSize = if (idx == 7) 12.5f else 15.5f
+                    textSize = if (idx == 7) 12f else 15f
                     typeface = numericBold
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText(value, cx + (cellW - 4f) / 2f, cy + 31f, vPaint)
+                canvas.drawText(value, cx + (cellW - 4f) / 2f, cy + 29f, vPaint)
             }
-
-            cursorY += 124f
-
-            // Table section title
-            drawRtlText(
-                canvas,
-                "تفاصيل الجولات المسجلة",
-                MARGIN,
-                cursorY,
-                CONTENT_WIDTH,
-                13.5f,
-                COLOR_NAVY,
-                arabicBold,
-                Layout.Alignment.ALIGN_NORMAL
-            )
-            cursorY += 26f
-
-            // Columns RTL: Title/Player | Date | Distance | Ends | Arrows | Avg | X/10+ | Score
-            val colScore = 54f
-            val colX10 = 56f
-            val colAvg = 50f
-            val colArrows = 44f
-            val colEnds = 44f
-            val colDist = 42f
-            val colDate = 56f
-            val colTitle = CONTENT_WIDTH - colScore - colX10 - colAvg - colArrows - colEnds - colDist - colDate
-
-            fun drawTableHeader(y: Float): Float {
-                val h = 28f
-                bgPaint.color = COLOR_NAVY
-                canvas.drawRoundRect(RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + h), 6f, 6f, bgPaint)
-                var rx = PAGE_WIDTH - MARGIN
-                rx -= colTitle; drawRtlText(canvas, "الجولة / اللاعب", rx, y + 6f, colTitle, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colDate; drawRtlText(canvas, "التاريخ", rx, y + 6f, colDate, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colDist; drawRtlText(canvas, "المسافة", rx, y + 6f, colDist, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colEnds; drawRtlText(canvas, "إرسال", rx, y + 6f, colEnds, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colArrows; drawRtlText(canvas, "سهم", rx, y + 6f, colArrows, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colAvg; drawRtlText(canvas, "المعدل", rx, y + 6f, colAvg, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colX10; drawRtlText(canvas, "X/10+", rx, y + 6f, colX10, 9.5f, COLOR_WHITE, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                rx -= colScore; drawRtlText(canvas, "المجموع", rx, y + 6f, colScore, 9.5f, COLOR_GOLD, arabicBold, Layout.Alignment.ALIGN_CENTER)
-                return y + h + 2f
-            }
+            cursorY += 114f
 
             if (rounds.isEmpty()) {
                 drawRtlText(
                     canvas,
-                    "لا توجد جولات محفوظة ضمن هذا التقرير بعد.",
+                    "لا توجد جولات مسجلة ضمن هذا التقرير بعد.",
                     MARGIN,
                     cursorY + 12f,
                     CONTENT_WIDTH,
-                    11.5f,
+                    12f,
                     COLOR_MUTED,
                     arabicRegular,
                     Layout.Alignment.ALIGN_CENTER
                 )
             } else {
-                cursorY = drawTableHeader(cursorY)
-                val rowHeight = 32f
-                rounds.forEachIndexed { idx, round ->
-                    if (cursorY + rowHeight > PAGE_HEIGHT - 54f) {
+                // Group rounds by player so every player's photo, description, rounds, AND every single end are included!
+                val grouped = rounds.groupBy { it.playerId.ifBlank { "__unassigned__" } }
+                grouped.forEach { (playerIdKey, playerRounds) ->
+                    val profile = playersById[playerIdKey]
+                    val displayName = profile?.name?.ifBlank { null }
+                        ?: playerRounds.firstOrNull { it.playerName.isNotBlank() }?.playerName
+                        ?: playerName.ifBlank { "بدون لاعب محدد" }
+
+                    val hasPhoto = includePlayerPhoto && !profile?.photoPath.isNullOrBlank()
+                    val headerHeight = if (hasPhoto) 66f else if (!profile?.description.isNullOrBlank()) 56f else 44f
+                    if (cursorY + headerHeight + 60f > PAGE_HEIGHT - 46f) {
                         cursorY = nextPage()
-                        cursorY = drawTableHeader(cursorY)
                     }
-                    if (idx % 2 == 1) {
-                        bgPaint.color = COLOR_ROW_ALT
-                        canvas.drawRect(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + rowHeight, bgPaint)
-                    }
-                    strokePaint.color = Color.parseColor("#E2E8F0")
-                    strokePaint.strokeWidth = 0.6f
-                    canvas.drawLine(MARGIN, cursorY + rowHeight, PAGE_WIDTH - MARGIN, cursorY + rowHeight, strokePaint)
 
-                    val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = COLOR_SLATE
-                        textSize = 10.5f
-                        typeface = numericBold
-                        textAlign = Paint.Align.CENTER
-                    }
-                    val baseY = cursorY + rowHeight / 2f + 4f
+                    // Player Header Card
+                    val pRect = RectF(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + headerHeight)
+                    bgPaint.color = Color.parseColor("#EEF2FF")
+                    canvas.drawRoundRect(pRect, 10f, 10f, bgPaint)
+                    strokePaint.color = COLOR_BLUE_ACCENT
+                    strokePaint.strokeWidth = 1f
+                    canvas.drawRoundRect(pRect, 10f, 10f, strokePaint)
 
-                    var rx = PAGE_WIDTH - MARGIN
-                    rx -= colTitle
-                    val label = if (round.playerName.isNotBlank() && playerName.isBlank()) {
-                        "${round.title} (${round.playerName})"
-                    } else round.title
+                    var textRightInset = 12f
+                    if (hasPhoto && profile != null) {
+                        val bmp = PlayerPhotoHelper.loadCircularBitmap(profile.photoPath, 96)
+                        if (bmp != null) {
+                            val d = 46f
+                            val left = PAGE_WIDTH - MARGIN - 12f - d
+                            val top = cursorY + (headerHeight - d) / 2f
+                            canvas.drawBitmap(bmp, null, RectF(left, top, left + d, top + d), null)
+                            strokePaint.color = COLOR_GOLD
+                            strokePaint.strokeWidth = 2f
+                            canvas.drawCircle(left + d / 2f, top + d / 2f, d / 2f, strokePaint)
+                            bmp.recycle()
+                            textRightInset = 68f
+                        }
+                    }
+
+                    val pTotalArrows = playerRounds.sumOf { it.arrowsCount }
+                    val pTotalEnds = playerRounds.sumOf { it.endsCount }
+                    val pTotalPoints = playerRounds.sumOf { it.totalScore }
+                    val pAvg = if (pTotalArrows > 0) pTotalPoints.toDouble() / pTotalArrows.toDouble() else 0.0
+
+                    val textWidth = CONTENT_WIDTH - textRightInset - 120f
                     drawRtlText(
                         canvas,
-                        label.take(28),
-                        rx + 4f,
-                        cursorY + 7f,
-                        colTitle - 8f,
-                        9.5f,
+                        displayName,
+                        MARGIN + 112f,
+                        cursorY + 8f,
+                        textWidth,
+                        13.5f,
                         COLOR_NAVY,
                         arabicBold,
                         Layout.Alignment.ALIGN_NORMAL
                     )
+                    val metaText = buildList {
+                        profile?.let {
+                            add(BowType.safeFrom(it.bowType).labelAr)
+                            if (it.clubOrNote.isNotBlank()) add(it.clubOrNote)
+                        }
+                        add("${playerRounds.size} جولة • $pTotalEnds إرسال • $pTotalArrows سهم")
+                    }.joinToString("  •  ")
+                    drawRtlText(
+                        canvas,
+                        metaText,
+                        MARGIN + 112f,
+                        cursorY + 26f,
+                        textWidth,
+                        9f,
+                        COLOR_SLATE,
+                        arabicRegular,
+                        Layout.Alignment.ALIGN_NORMAL
+                    )
+                    if (!profile?.description.isNullOrBlank()) {
+                        drawRtlText(
+                            canvas,
+                            profile!!.description.take(80),
+                            MARGIN + 112f,
+                            cursorY + 41f,
+                            textWidth,
+                            8.5f,
+                            COLOR_MUTED,
+                            arabicRegular,
+                            Layout.Alignment.ALIGN_NORMAL
+                        )
+                    }
 
-                    rx -= colDate
-                    val dStr = if (round.createdAtMillis > 0L) rowDateFormat.format(Date(round.createdAtMillis)) else "-"
-                    canvas.drawText(dStr, rx + colDate / 2f, baseY, numPaint)
+                    // Player Totals Badge on left
+                    val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = COLOR_BLUE_ACCENT
+                        textSize = 14f
+                        typeface = numericBold
+                        textAlign = Paint.Align.CENTER
+                    }
+                    canvas.drawText("$pTotalPoints", MARGIN + 54f, cursorY + headerHeight / 2f + 1f, badgePaint)
+                    val avgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = COLOR_SLATE
+                        textSize = 9.5f
+                        typeface = numericRegular
+                        textAlign = Paint.Align.CENTER
+                    }
+                    canvas.drawText("avg ${String.format(Locale.US, "%.2f", pAvg)}", MARGIN + 54f, cursorY + headerHeight / 2f + 15f, avgPaint)
 
-                    rx -= colDist
-                    canvas.drawText("${round.distanceMeters}m", rx + colDist / 2f, baseY, numPaint)
+                    cursorY += headerHeight + 8f
 
-                    rx -= colEnds
-                    canvas.drawText("${round.endsCount}", rx + colEnds / 2f, baseY, numPaint)
+                    // Render EVERY round + EVERY end (E1, E2, ...)
+                    playerRounds.forEach { round ->
+                        if (cursorY + 62f > PAGE_HEIGHT - 46f) {
+                            cursorY = nextPage()
+                        }
 
-                    rx -= colArrows
-                    canvas.drawText("${round.arrowsCount}", rx + colArrows / 2f, baseY, numPaint)
+                        val rDate = if (round.createdAtMillis > 0L) roundDateFormat.format(Date(round.createdAtMillis)) else ""
+                        val rWeather = WeatherCondition.safeFrom(round.weather).labelAr
+                        val rHeaderH = 26f
+                        bgPaint.color = COLOR_NAVY
+                        canvas.drawRoundRect(RectF(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + rHeaderH), 5f, 5f, bgPaint)
 
-                    rx -= colAvg
-                    canvas.drawText(String.format(Locale.US, "%.2f", round.averageArrow), rx + colAvg / 2f, baseY, numPaint)
+                        drawRtlText(
+                            canvas,
+                            "${round.title}  •  ${round.distanceMeters}م  •  $rWeather${if (rDate.isNotBlank()) "  •  $rDate" else ""}",
+                            MARGIN + 110f,
+                            cursorY + 5f,
+                            CONTENT_WIDTH - 118f,
+                            9.5f,
+                            COLOR_WHITE,
+                            arabicBold,
+                            Layout.Alignment.ALIGN_NORMAL
+                        )
+                        val rScorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = COLOR_GOLD
+                            textSize = 11f
+                            typeface = numericBold
+                            textAlign = Paint.Align.LEFT
+                        }
+                        canvas.drawText(
+                            "${round.totalScore} pts (${String.format(Locale.US, "%.2f", round.averageArrow)})",
+                            MARGIN + 8f,
+                            cursorY + 17f,
+                            rScorePaint
+                        )
+                        cursorY += rHeaderH + 2f
 
-                    rx -= colX10
-                    canvas.drawText("${round.xCount}/${round.tenCount}", rx + colX10 / 2f, baseY, numPaint)
+                        val endsList = round.parsedEnds.filter { it.isNotEmpty() }
+                        var running = 0
+                        val rowH = 24f
+                        endsList.forEachIndexed { eIdx, tokens ->
+                            if (cursorY + rowH > PAGE_HEIGHT - 46f) {
+                                cursorY = nextPage()
+                            }
+                            val endSum = tokens.sumOf { tokenToPoints(it) }
+                            running += endSum
 
-                    rx -= colScore
-                    numPaint.color = COLOR_BLUE_ACCENT
-                    numPaint.textSize = 12f
-                    canvas.drawText("${round.totalScore}", rx + colScore / 2f, baseY, numPaint)
+                            if (eIdx % 2 == 1) {
+                                bgPaint.color = COLOR_ROW_ALT
+                                canvas.drawRect(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + rowH, bgPaint)
+                            }
+                            strokePaint.color = Color.parseColor("#E2E8F0")
+                            strokePaint.strokeWidth = 0.5f
+                            canvas.drawLine(MARGIN, cursorY + rowH, PAGE_WIDTH - MARGIN, cursorY + rowH, strokePaint)
 
-                    cursorY += rowHeight
+                            val baseY = cursorY + rowH / 2f + 3.5f
+                            val idxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = COLOR_NAVY
+                                textSize = 10.5f
+                                typeface = numericBold
+                                textAlign = Paint.Align.CENTER
+                            }
+                            canvas.drawText("E${eIdx + 1}", PAGE_WIDTH - MARGIN - 22f, baseY, idxPaint)
+
+                            // Compact color-coded arrow badges
+                            drawCompactBadges(
+                                canvas = canvas,
+                                tokens = tokens,
+                                areaLeft = MARGIN + 106f,
+                                areaRight = PAGE_WIDTH - MARGIN - 46f,
+                                centerY = cursorY + rowH / 2f,
+                                numericBold = numericBold
+                            )
+
+                            val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = COLOR_SLATE
+                                textSize = 10.5f
+                                typeface = numericBold
+                                textAlign = Paint.Align.CENTER
+                            }
+                            canvas.drawText("$endSum", MARGIN + 74f, baseY, endPaint)
+
+                            val cumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = COLOR_BLUE_ACCENT
+                                textSize = 10.5f
+                                typeface = numericBold
+                                textAlign = Paint.Align.CENTER
+                            }
+                            canvas.drawText("($running)", MARGIN + 30f, baseY, cumPaint)
+
+                            cursorY += rowH
+                        }
+
+                        if (round.notes.isNotBlank()) {
+                            if (cursorY + 20f > PAGE_HEIGHT - 46f) cursorY = nextPage()
+                            drawRtlText(
+                                canvas,
+                                "ملاحظة: ${round.notes}",
+                                MARGIN + 8f,
+                                cursorY + 3f,
+                                CONTENT_WIDTH - 16f,
+                                8.5f,
+                                COLOR_MUTED,
+                                arabicRegular,
+                                Layout.Alignment.ALIGN_NORMAL
+                            )
+                            cursorY += 16f
+                        }
+
+                        cursorY += 8f
+                    }
+                    cursorY += 6f
                 }
-
-                // Grand Total Footer Strip
-                if (cursorY + 38f > PAGE_HEIGHT - 54f) {
-                    cursorY = nextPage()
-                }
-                bgPaint.color = Color.parseColor("#EEF2FF")
-                canvas.drawRoundRect(RectF(MARGIN, cursorY + 6f, PAGE_WIDTH - MARGIN, cursorY + 36f), 6f, 6f, bgPaint)
-                strokePaint.color = COLOR_BLUE_ACCENT
-                strokePaint.strokeWidth = 1f
-                canvas.drawRoundRect(RectF(MARGIN, cursorY + 6f, PAGE_WIDTH - MARGIN, cursorY + 36f), 6f, 6f, strokePaint)
-
-                drawRtlText(
-                    canvas,
-                    "الإجمالي الكلي: $totalRounds جولة • $totalEnds إرسال • $totalArrows سهم • معدل ${String.format(Locale.US, "%.2f", overallAvg)}",
-                    MARGIN + colScore + 10f,
-                    cursorY + 13f,
-                    CONTENT_WIDTH - colScore - 20f,
-                    10.5f,
-                    COLOR_NAVY,
-                    arabicBold,
-                    Layout.Alignment.ALIGN_NORMAL
-                )
-                val finalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = COLOR_GREEN_ACCENT
-                    textSize = 13f
-                    typeface = numericBold
-                    textAlign = Paint.Align.CENTER
-                }
-                canvas.drawText("$totalPoints", MARGIN + colScore / 2f, cursorY + 25f, finalPaint)
             }
 
             finishPage()
@@ -387,6 +467,53 @@ internal object SummaryReportPdfGenerator {
             document.close()
         }
         return outFile
+    }
+
+    private fun drawCompactBadges(
+        canvas: Canvas,
+        tokens: List<String>,
+        areaLeft: Float,
+        areaRight: Float,
+        centerY: Float,
+        numericBold: Typeface
+    ) {
+        if (tokens.isEmpty()) return
+        val availableW = areaRight - areaLeft
+        val step = (availableW / tokens.size.coerceAtLeast(1)).coerceAtMost(22f)
+        val r = (step * 0.42f).coerceIn(6.5f, 8.8f)
+        val span = step * tokens.size
+        val startX = areaLeft + (availableW - span) / 2f + step / 2f
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.6f
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = numericBold
+            textAlign = Paint.Align.CENTER
+            textSize = (r * 1.15f).coerceIn(7f, 9.5f)
+        }
+        tokens.forEachIndexed { i, tok ->
+            val cx = startX + i * step
+            val (bg, fg) = badgeColors(tok)
+            fillPaint.color = bg
+            canvas.drawCircle(cx, centerY, r, fillPaint)
+            strokePaint.color = if (bg == Color.WHITE) COLOR_MUTED else Color.argb(60, 0, 0, 0)
+            canvas.drawCircle(cx, centerY, r, strokePaint)
+            textPaint.color = fg
+            val offset = (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(tok.uppercase(), cx, centerY - offset, textPaint)
+        }
+    }
+
+    private fun badgeColors(token: String): Pair<Int, Int> = when (token.uppercase()) {
+        "X", "10", "9" -> Color.parseColor("#FACC15") to Color.parseColor("#0F172A")
+        "8", "7" -> Color.parseColor("#EF4444") to Color.WHITE
+        "6", "5" -> Color.parseColor("#0284C7") to Color.WHITE
+        "4", "3" -> Color.parseColor("#1E293B") to Color.WHITE
+        "2", "1" -> Color.WHITE to Color.parseColor("#0F172A")
+        else -> Color.parseColor("#94A3B8") to Color.parseColor("#0F172A")
     }
 
     private fun drawRtlText(

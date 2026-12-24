@@ -162,25 +162,49 @@ class ArcheryViewModel(
         name: String,
         bowType: BowType,
         clubOrNote: String,
+        description: String = "",
+        photoPath: String = "",
+        isPinned: Boolean = false,
+        preferredDistance: Int = 18,
+        preferredArrowsPerEnd: Int = 6,
         existingId: String? = null,
         selectAfterSave: Boolean = true
     ) {
         viewModelScope.launch {
-            val result = repository.savePlayer(name, bowType, clubOrNote, existingId)
+            val result = repository.savePlayer(
+                name = name,
+                bowType = bowType,
+                clubOrNote = clubOrNote,
+                description = description,
+                photoPath = photoPath,
+                isPinned = isPinned,
+                preferredDistance = preferredDistance,
+                preferredArrowsPerEnd = preferredArrowsPerEnd,
+                existingId = existingId
+            )
             result.onSuccess { savedId ->
                 if (existingId != null) {
-                    // Keep active session display name in sync if player was renamed
                     updateSessionForKey(savedId) { session ->
                         session?.copy(playerName = name.trim().take(60))
                     }
                 }
                 if (selectAfterSave) _selectedPlayerId.value = savedId
                 _snackbarMessages.tryEmit(
-                    if (existingId == null) "تمت إضافة اللاعب \"$name\"" else "تم تحديث بيانات اللاعب"
+                    if (existingId == null) "تمت إضافة اللاعب \"$name\"" else "تم حفظ إعدادات اللاعب"
                 )
             }.onFailure {
                 _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر حفظ اللاعب")
             }
+        }
+    }
+
+    fun togglePlayerPinned(playerId: String, isPinned: Boolean) {
+        viewModelScope.launch {
+            repository.setPlayerPinned(playerId, isPinned)
+                .onSuccess {
+                    _snackbarMessages.tryEmit(if (isPinned) "تم تثبيت اللاعب في الأعلى" else "تم إلغاء تثبيت اللاعب")
+                }
+                .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر التحديث") }
         }
     }
 
@@ -304,6 +328,34 @@ class ArcheryViewModel(
         }
     }
 
+    fun deleteEndFromActiveSession(endIndex: Int) {
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
+        if (endIndex < current.ends.size) {
+            val updatedEnds = current.ends.toMutableList().apply { removeAt(endIndex) }
+            updateSessionForKey(key) { current.copy(ends = updatedEnds) }
+        } else if (endIndex == current.ends.size && current.currentEnd.isNotEmpty()) {
+            updateSessionForKey(key) { current.copy(currentEnd = emptyList()) }
+        }
+    }
+
+    fun deleteArrowFromActiveSession(endIndex: Int, arrowIndex: Int) {
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
+        if (endIndex < current.ends.size) {
+            val targetEnd = current.ends[endIndex]
+            if (arrowIndex !in targetEnd.indices) return
+            val updatedEnd = targetEnd.toMutableList().apply { removeAt(arrowIndex) }
+            val updatedEnds = current.ends.toMutableList().apply {
+                if (updatedEnd.isEmpty()) removeAt(endIndex) else set(endIndex, updatedEnd)
+            }
+            updateSessionForKey(key) { current.copy(ends = updatedEnds) }
+        } else if (endIndex == current.ends.size && arrowIndex in current.currentEnd.indices) {
+            val updatedCurrent = current.currentEnd.toMutableList().apply { removeAt(arrowIndex) }
+            updateSessionForKey(key) { current.copy(currentEnd = updatedCurrent) }
+        }
+    }
+
     fun discardActiveSession() {
         val key = resolveEffectivePlayerId()
         updateSessionForKey(key) { null }
@@ -347,6 +399,20 @@ class ArcheryViewModel(
             repository.updateRoundNotes(roundId, notes, weather)
                 .onSuccess { _snackbarMessages.tryEmit("تم تحديث ملاحظات الجولة") }
                 .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر تحديث الجولة") }
+        }
+    }
+
+    fun updateRoundEnds(roundId: String, updatedEnds: List<List<String>>) {
+        viewModelScope.launch {
+            if (updatedEnds.flatten().isEmpty()) {
+                repository.deleteRound(roundId)
+                    .onSuccess { _snackbarMessages.tryEmit("تم حذف الجولة بعد حذف جميع السكورات") }
+                    .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر الحذف") }
+            } else {
+                repository.updateRoundEnds(roundId, updatedEnds)
+                    .onSuccess { _snackbarMessages.tryEmit("تم حذف السكور وتحديث المجموع") }
+                    .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر التحديث") }
+            }
         }
     }
 
