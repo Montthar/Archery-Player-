@@ -1,15 +1,15 @@
 package com.example.util
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import com.example.data.AppLanguage
 import com.example.data.ArrowShot
 import com.example.data.TargetFaceType
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.Schema
@@ -32,6 +32,10 @@ class FirebaseScopeTargetAnalyzer(
     private val responseSchema by lazy {
         Schema.obj(
             properties = mapOf(
+                "targetFace" to Schema.enumeration(
+                    values = listOf("FULL_10_RING", "INNER_5_RING", "THREE_SPOT"),
+                    description = "Detected archery target face type visible in the photo."
+                ),
                 "arrows" to Schema.array(
                     items = Schema.obj(
                         properties = mapOf(
@@ -50,10 +54,10 @@ class FirebaseScopeTargetAnalyzer(
                             )
                         )
                     ),
-                    description = "Detected arrow hits on the target face, ordered highest score first."
+                    description = "All arrow hits visible on the target face, ordered highest score first."
                 ),
                 "summaryNote" to Schema.string(
-                    description = "Very short coaching/observation note about grouping or visibility."
+                    description = "Very short observation note about the detected target and arrows."
                 )
             )
         )
@@ -89,30 +93,26 @@ class FirebaseScopeTargetAnalyzer(
         )
     }
 
-    override suspend fun analyze(
+    override suspend fun analyzePhoto(
         context: Context,
         uri: Uri,
-        isVideo: Boolean,
-        targetFace: TargetFaceType,
         expectedArrowCount: Int?
     ): Result<ScopeDetectedEnd> = withContext(Dispatchers.IO) {
         try {
-            val frames = extractTargetFrames(context, uri, isVideo)
-            if (frames.isEmpty()) {
+            val bitmap = ScopeMediaHelper.loadPhotoBitmap(context, uri, maxDimension = 1280)
+            if (bitmap == null) {
                 val msg = if (languageProvider() == AppLanguage.ENGLISH) {
-                    "Could not read the selected photo or video. Please try another shot."
+                    "Could not read the photo. Please take another clear picture."
                 } else {
-                    "تعذر قراءة الصورة أو الفيديو المحدد، يرجى المحاولة بلقطة أوضح."
+                    "تعذر قراءة الصورة، يرجى التقاط صورة أوضح للهدف."
                 }
                 return@withContext Result.failure(IllegalStateException(msg))
             }
 
             val lang = languageProvider()
-            val prompt = buildPrompt(targetFace, expectedArrowCount, isVideo, frames.size, lang)
+            val prompt = buildPrompt(expectedArrowCount, lang)
             val inputContent = content {
-                frames.forEach { bitmap ->
-                    image(bitmap)
-                }
+                image(bitmap)
                 text(prompt)
             }
 
@@ -125,24 +125,24 @@ class FirebaseScopeTargetAnalyzer(
                 streamModelResponse(fallbackModel, inputContent, timeoutMs = 36_000L)
             }
 
-            val parsed = parseResponseJson(rawJson, targetFace)
+            val parsed = parseResponseJson(rawJson)
             Result.success(parsed)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Target analysis failed", e)
+            Log.e(TAG, "Target photo analysis failed", e)
             val msg = if (languageProvider() == AppLanguage.ENGLISH) {
-                "Could not analyze the target right now (${e.localizedMessage ?: "network/AI error"}). Check internet connection and try again."
+                "Could not analyze the target photo right now. Check your internet connection and try again."
             } else {
-                "تعذر تحليل الهدف حالياً. تأكد من الاتصال بالإنترنت أو حاول بصورة أقرب وأوضح للهدف."
+                "تعذر تحليل صورة الهدف حالياً. تأكد من الاتصال بالإنترنت وحاول بصورة أقرب وأوضح."
             }
             Result.failure(IllegalStateException(msg, e))
         }
     }
 
     private suspend fun streamModelResponse(
-        model: com.google.firebase.ai.GenerativeModel,
-        inputContent: com.google.firebase.ai.type.Content,
+        model: GenerativeModel,
+        inputContent: Content,
         timeoutMs: Long
     ): String = withTimeout(timeoutMs) {
         val buffer = StringBuilder()
@@ -154,8 +154,9 @@ class FirebaseScopeTargetAnalyzer(
         text
     }
 
-    private fun parseResponseJson(rawJson: String, targetFace: TargetFaceType): ScopeDetectedEnd {
+    private fun parseResponseJson(rawJson: String): ScopeDetectedEnd {
         val root = JSONObject(rawJson)
+        val face = TargetFaceType.safeFrom(root.optString("targetFace"))
         val arrowsArr = root.optJSONArray("arrows")
         val shots = buildList {
             if (arrowsArr != null) {
@@ -176,95 +177,40 @@ class FirebaseScopeTargetAnalyzer(
             }
         }.take(12)
 
-        val summary = root.optString("summaryNote").trim().take(180)
+        val summary = root.optString("summaryNote").trim().take(160)
         return ScopeDetectedEnd(
             arrows = shots,
-            targetFace = targetFace,
+            targetFace = face,
             summaryNote = summary
         )
     }
 
     private fun buildPrompt(
-        targetFace: TargetFaceType,
         expectedArrowCount: Int?,
-        isVideo: Boolean,
-        frameCount: Int,
         language: AppLanguage
     ): String {
-        val faceDesc = when (targetFace) {
-            TargetFaceType.FULL_10_RING -> "Standard World Archery 10-ring full target face (Gold X/10/9, Red 8/7, Blue 6/5, Black 4/3, White 2/1)."
-            TargetFaceType.INNER_5_RING -> "Inner 5-ring target face (Gold X/10/9, Red 8/7, Blue 6 only; outside blue is M)."
-            TargetFaceType.THREE_SPOT -> "Vegas / Triple 3-spot target face (Gold X/10/9, Red 8/7, Blue 6 only; outside blue is M)."
-        }
         val expectedHint = if (expectedArrowCount != null) {
-            "Expected arrows in this end: around $expectedArrowCount arrows (only report arrows you can actually see sticking into the target face)."
+            "Expected arrows in this end: around $expectedArrowCount arrows (only include arrows visibly stuck in the target)."
         } else {
             "Count all arrows visibly embedded in the target face."
         }
-        val mediaHint = if (isVideo) {
-            "These $frameCount images are key frames from the user's spotting-scope video. Cross-check across frames to avoid double-counting the same arrow."
-        } else {
-            "This is a spotting-scope photo of the target face."
-        }
         val noteLang = if (language == AppLanguage.ENGLISH) {
-            "Write summaryNote in short, natural English (max 15 words)."
+            "Write summaryNote in very short natural English (max 12 words)."
         } else {
-            "اكتب summaryNote باللغة العربية المختصرة والواضحة (بحد أقصى 15 كلمة)."
+            "اكتب summaryNote باللغة العربية المختصرة (بحد أقصى 12 كلمة)."
         }
         return """
-            You are an expert Olympic archery judge acting as a spotting scope.
-            $mediaHint
-            Target face: $faceDesc
+            You are an expert Olympic archery judge reading a photo of a target face.
+            Step 1: Automatically identify the exact targetFace type visible in the photo:
+            - FULL_10_RING: full target with white (1-2), black (3-4), blue (5-6), red (7-8), gold (9-10-X).
+            - INNER_5_RING: single reduced face showing only blue (6), red (7-8), gold (9-10-X).
+            - THREE_SPOT: triple/Vegas target with 3 separate mini faces (each blue/red/gold).
+            Step 2: Score every arrow hit accurately (line-cutters score the higher ring value).
             $expectedHint
-            Identify every arrow hit carefully, score line-cutters generously to the higher ring value, and estimate each arrow's normalized position (normX, normY in [-1.0, 1.0] relative to target center and outer ring radius).
-            If no arrows or target face are clearly visible, return an empty arrows array and explain briefly in summaryNote.
+            Step 3: Estimate each arrow's normalized position (normX, normY in [-1.0, 1.0] relative to target center and outer ring radius).
+            If the image does not clearly show a target or arrows, return an empty arrows array and briefly explain in summaryNote.
             $noteLang
         """.trimIndent()
-    }
-
-    private suspend fun extractTargetFrames(
-        context: Context,
-        uri: Uri,
-        isVideo: Boolean
-    ): List<Bitmap> {
-        if (!isVideo) {
-            return ScopeMediaHelper.loadPreviewBitmap(context, uri, isVideo = false, maxDimension = 1280)
-                ?.let { listOf(it) }
-                ?: emptyList()
-        }
-        return runCatching {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, uri)
-                val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 3_000L
-                val sampleFractions = listOf(0.20, 0.50, 0.80)
-                val frames = sampleFractions.mapNotNull { frac ->
-                    val timeUs = (durationMs * frac * 1000.0).toLong().coerceAtLeast(0L)
-                    retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        ?.let { scaleBitmap(it, 1024) }
-                }
-                if (frames.isNotEmpty()) frames
-                else listOfNotNull(retriever.frameAtTime?.let { scaleBitmap(it, 1024) })
-            } finally {
-                retriever.release()
-            }
-        }.getOrElse {
-            ScopeMediaHelper.loadPreviewBitmap(context, uri, isVideo = true, maxDimension = 1024)
-                ?.let { listOf(it) }
-                ?: emptyList()
-        }
-    }
-
-    private fun scaleBitmap(bitmap: Bitmap, maxDimension: Int): Bitmap {
-        val maxSide = maxOf(bitmap.width, bitmap.height)
-        if (maxSide <= maxDimension) return bitmap
-        val ratio = maxDimension.toFloat() / maxSide.toFloat()
-        val w = (bitmap.width * ratio).toInt().coerceAtLeast(1)
-        val h = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
-        if (scaled !== bitmap) bitmap.recycle()
-        return scaled
     }
 
     private companion object {

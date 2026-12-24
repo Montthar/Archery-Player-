@@ -420,10 +420,14 @@ class ArcheryViewModel(
                 currentEnd = emptyList(),
                 endNotes = updatedNotes,
                 totalEnds = updatedTotalEnds,
-                arrowsPerEnd = updatedArrowsPerEnd
+                arrowsPerEnd = updatedArrowsPerEnd,
+                targetFace = if (existing == null) targetFace else baseSession.targetFace
             )
         }
-        _snackbarMessages.tryEmit("تمت إضافة الإرسال E${newEndIndex + 1} (${arrows.size} أسهم) بنجاح")
+        val endPoints = arrows.sumOf { it.points }
+        _snackbarMessages.tryEmit(
+            "تمت إضافة الإرسال E${newEndIndex + 1} (${arrows.size} أسهم • $endPoints نقطة) • ${targetFace.labelAr}"
+        )
     }
 
     fun deleteArrowFromActiveSession(endIndex: Int, arrowIndex: Int) {
