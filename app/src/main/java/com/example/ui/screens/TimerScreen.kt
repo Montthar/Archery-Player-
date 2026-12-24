@@ -69,6 +69,7 @@ import com.example.ui.theme.LightHeroCard
 import com.example.ui.theme.LightHeroCardSurface
 import com.example.ui.theme.ScoreNumericStyle
 import com.example.ui.theme.TimerDisplayStyle
+import com.example.util.CaptainVoiceSpeaker
 import com.example.util.WhistleSoundPlayer
 import com.example.util.WhistleSoundPlayer.SignalType
 import kotlinx.coroutines.delay
@@ -92,8 +93,10 @@ fun TimerScreen(
     defaultWarningSec: Int = 30,
     captainCueEnabled: Boolean = true,
     captainCueAfterSec: Int = 60,
+    captainCueMessage: String = "",
     onUpdateDefaults: (prepSec: Int, shootSec: Int, warningSec: Int) -> Unit = { _, _, _ -> },
-    onCaptainCueChange: (enabled: Boolean, afterSec: Int) -> Unit = { _, _ -> }
+    onCaptainCueChange: (enabled: Boolean, afterSec: Int) -> Unit = { _, _ -> },
+    onCaptainCueMessageChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,8 +112,17 @@ fun TimerScreen(
     var warningSec by remember(defaultWarningSec) { mutableIntStateOf(defaultWarningSec) }
     var cueEnabled by remember(captainCueEnabled) { mutableStateOf(captainCueEnabled) }
     var cueAfterSec by remember(captainCueAfterSec) { mutableIntStateOf(captainCueAfterSec) }
+    var cueMessage by remember(captainCueMessage) { mutableStateOf(captainCueMessage) }
     var warningTriggered by remember { mutableStateOf(false) }
     var captainCueTriggered by remember { mutableStateOf(false) }
+
+    val resolvedCaptainPhrase = cueMessage.trim().ifBlank {
+        CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)
+    }
+
+    LaunchedEffect(Unit) {
+        CaptainVoiceSpeaker.warmUp(context)
+    }
 
     var remainingSec by remember { mutableIntStateOf(defaultShootSec) }
     var phase by remember { mutableStateOf(TimerPhase.READY) }
@@ -129,7 +141,8 @@ fun TimerScreen(
         warningSec,
         warningEnabled,
         cueEnabled,
-        cueAfterSec
+        cueAfterSec,
+        cueMessage
     ) {
         if (!isRunning) return@LaunchedEffect
         while (isRunning && remainingSec > 0) {
@@ -157,9 +170,10 @@ fun TimerScreen(
 
                 if (shouldFireCaptainCue) {
                     captainCueTriggered = true
-                    scope.launch {
-                        WhistleSoundPlayer.playSignal(context, SignalType.CAPTAIN_CUE, soundEnabled, vibrateEnabled)
+                    val spokenText = cueMessage.trim().ifBlank {
+                        CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)
                     }
+                    CaptainVoiceSpeaker.speak(context, spokenText, soundEnabled, vibrateEnabled)
                 }
                 if (shouldFireWarning) {
                     warningTriggered = true
@@ -281,12 +295,12 @@ fun TimerScreen(
                     if (cueEnabled && cueAfterSec in 1 until shootDurationSec) {
                         val elapsed = (shootDurationSec - remainingSec).coerceAtLeast(0)
                         val cueBadgeText = when {
-                            captainCueTriggered -> "✓ انطلق صوت الكابتن التلقائي بعد ${formatDurationAr(cueAfterSec)}"
+                            captainCueTriggered -> "✓ تحدث الكابتن: \"$resolvedCaptainPhrase\""
                             phase == TimerPhase.SHOOT || phase == TimerPhase.WARNING -> {
                                 val secUntilCue = (cueAfterSec - elapsed).coerceAtLeast(0)
-                                "صوت الكابتن التلقائي خلال %d:%02d".format(secUntilCue / 60, secUntilCue % 60)
+                                "كلام الكابتن خلال %d:%02d: \"$resolvedCaptainPhrase\"".format(secUntilCue / 60, secUntilCue % 60)
                             }
-                            else -> "صوت الكابتن التلقائي بعد ${formatDurationAr(cueAfterSec)} من بدء الرمي"
+                            else -> "كلام الكابتن بعد ${formatDurationAr(cueAfterSec)}: \"$resolvedCaptainPhrase\""
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -421,11 +435,16 @@ fun TimerScreen(
                                     }
                                 )
                                 WhistleTestButton(
-                                    label = "الكابتن",
+                                    label = "كلام الكابتن",
                                     color = ArcheryGold,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1.2f),
                                     onClick = {
-                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.CAPTAIN_CUE, true, vibrateEnabled) }
+                                        CaptainVoiceSpeaker.speak(
+                                            context = context,
+                                            message = resolvedCaptainPhrase,
+                                            soundEnabled = true,
+                                            vibrateEnabled = vibrateEnabled
+                                        )
                                     }
                                 )
                                 WhistleTestButton(
@@ -481,11 +500,11 @@ fun TimerScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "صوت تلقائي بتحديد الكابتن",
+                                        text = "كلام الكابتن التلقائي (صوت ناطق)",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "يصيح تلقائياً بعد مرور الوقت المحدد من بدء الرمي.",
+                                        text = "يتكلم الكابتن بالعربية بعد الوقت المحدد بدلاً من الصفارة.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -503,7 +522,7 @@ fun TimerScreen(
 
                             if (cueEnabled) {
                                 CoachTimeStepper(
-                                    label = "يعمل الصوت بعد مرور",
+                                    label = "يتكلم الكابتن بعد مرور",
                                     seconds = cueAfterSec,
                                     step = 10,
                                     min = 5,
@@ -529,9 +548,58 @@ fun TimerScreen(
                                         )
                                     }
                                 }
+
+                                OutlinedTextField(
+                                    value = cueMessage,
+                                    onValueChange = { newText ->
+                                        val trimmed = newText.take(120)
+                                        cueMessage = trimmed
+                                        onCaptainCueMessageChange(trimmed)
+                                    },
+                                    label = { Text("ماذا يقول الكابتن؟") },
+                                    placeholder = { Text(CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("captain_cue_message_input")
+                                )
+
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
+                                        FilterChip(
+                                            selected = cueMessage.trim() == preset,
+                                            onClick = {
+                                                cueMessage = preset
+                                                onCaptainCueMessageChange(preset)
+                                            },
+                                            label = { Text(preset) }
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        CaptainVoiceSpeaker.speak(
+                                            context = context,
+                                            message = resolvedCaptainPhrase,
+                                            soundEnabled = true,
+                                            vibrateEnabled = vibrateEnabled
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("test_captain_voice_button")
+                                ) {
+                                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("سماع كلام الكابتن الآن")
+                                }
+
                                 if (cueAfterSec >= shootDurationSec) {
                                     Text(
-                                        text = "اختر وقتاً أقل من مدة الرماية (${shootDurationSec}ث) حتى يعمل الصوت تلقائياً.",
+                                        text = "اختر وقتاً أقل من مدة الرماية (${shootDurationSec}ث) حتى يتكلم الكابتن تلقائياً.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error
                                     )

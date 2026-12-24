@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.AppSettings
 import com.example.data.ThemeMode
+import com.example.util.CaptainVoiceSpeaker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun SettingsBottomSheet(
     onDefaultWarningChange: (Int) -> Unit,
     onCaptainCueToggle: (Boolean) -> Unit,
     onCaptainCueAfterChange: (Int) -> Unit,
+    onCaptainCueMessageChange: (String) -> Unit,
     onAutoSharePdfToggle: (Boolean) -> Unit,
     onIncludePhotoInPdfToggle: (Boolean) -> Unit,
     onScoringHapticsToggle: (Boolean) -> Unit,
@@ -223,8 +225,8 @@ fun SettingsBottomSheet(
             }
 
             SettingSwitchRow(
-                title = "صوت تلقائي بتحديد الكابتن",
-                subtitle = "يعمل تلقائياً بعد مرور الوقت المحدد من بدء الرمي (مثل دقيقة واحدة).",
+                title = "كلام الكابتن التلقائي (صوت ناطق)",
+                subtitle = "يتكلم الكابتن بالعربية تلقائياً بعد الوقت المحدد بدلاً من الصفارة.",
                 checked = appSettings.captainCueEnabled,
                 onCheckedChange = onCaptainCueToggle,
                 testTag = "settings_captain_cue_switch"
@@ -236,6 +238,15 @@ fun SettingsBottomSheet(
                             selected = appSettings.captainCueAfterSec == sec,
                             onClick = { onCaptainCueAfterChange(sec) },
                             label = { Text(label) }
+                        )
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
+                        FilterChip(
+                            selected = appSettings.captainCueMessage.trim() == preset,
+                            onClick = { onCaptainCueMessageChange(preset) },
+                            label = { Text(preset) }
                         )
                     }
                 }

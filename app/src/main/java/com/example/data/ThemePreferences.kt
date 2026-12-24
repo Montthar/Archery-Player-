@@ -22,6 +22,7 @@ data class AppSettings(
     val defaultWarningSec: Int = 30,
     val captainCueEnabled: Boolean = true,
     val captainCueAfterSec: Int = 60,
+    val captainCueMessage: String = "",
     val autoSharePdfEnabled: Boolean = false,
     val includePhotoInPdfDefault: Boolean = true,
     val scoringHapticsEnabled: Boolean = true
@@ -38,6 +39,7 @@ class ThemePreferences(private val context: Context) {
     private val defaultWarningSecKey = intPreferencesKey("default_warning_sec")
     private val captainCueEnabledKey = booleanPreferencesKey("captain_cue_enabled")
     private val captainCueAfterSecKey = intPreferencesKey("captain_cue_after_sec")
+    private val captainCueMessageKey = stringPreferencesKey("captain_cue_message")
     private val autoSharePdfKey = booleanPreferencesKey("auto_share_pdf")
     private val includePhotoInPdfKey = booleanPreferencesKey("include_photo_in_pdf")
     private val scoringHapticsKey = booleanPreferencesKey("scoring_haptics")
@@ -55,6 +57,7 @@ class ThemePreferences(private val context: Context) {
             defaultWarningSec = (prefs[defaultWarningSecKey] ?: 30).coerceIn(5, 120),
             captainCueEnabled = prefs[captainCueEnabledKey] ?: true,
             captainCueAfterSec = (prefs[captainCueAfterSecKey] ?: 60).coerceIn(5, 595),
+            captainCueMessage = prefs[captainCueMessageKey] ?: "",
             autoSharePdfEnabled = prefs[autoSharePdfKey] ?: false,
             includePhotoInPdfDefault = prefs[includePhotoInPdfKey] ?: true,
             scoringHapticsEnabled = prefs[scoringHapticsKey] ?: true
@@ -99,6 +102,10 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun setCaptainCueAfterSec(seconds: Int) {
         context.appSettingsStore.edit { it[captainCueAfterSecKey] = seconds.coerceIn(5, 595) }
+    }
+
+    suspend fun setCaptainCueMessage(message: String) {
+        context.appSettingsStore.edit { it[captainCueMessageKey] = message.trim().take(120) }
     }
 
     suspend fun setAutoSharePdfEnabled(enabled: Boolean) {
