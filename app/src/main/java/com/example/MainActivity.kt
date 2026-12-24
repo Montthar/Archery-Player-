@@ -78,6 +78,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ArcheryDatabase
 import com.example.data.ArcheryRepository
+import com.example.data.AppSettings
 import com.example.data.ThemeMode
 import com.example.data.ThemePreferences
 import com.example.data.UiState
@@ -113,10 +114,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val prefs = remember { ThemePreferences(applicationContext) }
-            val themeMode by prefs.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val soundEnabled by prefs.timerSoundEnabled.collectAsStateWithLifecycle(initialValue = true)
-            val vibrateEnabled by prefs.timerVibrateEnabled.collectAsStateWithLifecycle(initialValue = true)
-            val autoSharePdfEnabled by prefs.autoSharePdfEnabled.collectAsStateWithLifecycle(initialValue = false)
+            val appSettings by prefs.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val themeMode = appSettings.themeMode
+            val soundEnabled = appSettings.timerSoundEnabled
+            val vibrateEnabled = appSettings.timerVibrateEnabled
+            val autoSharePdfEnabled = appSettings.autoSharePdfEnabled
             val scope = rememberCoroutineScope()
 
             val isDark = when (themeMode) {
@@ -128,14 +130,24 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 ArcheryPlayerTheme(darkTheme = isDark) {
                     ArcheryAppShell(
+                        appSettings = appSettings,
                         themeMode = themeMode,
                         soundEnabled = soundEnabled,
                         vibrateEnabled = vibrateEnabled,
                         autoSharePdfEnabled = autoSharePdfEnabled,
                         onThemeModeChange = { scope.launch { prefs.setThemeMode(it) } },
+                        onDynamicColorToggle = { scope.launch { prefs.setDynamicColorEnabled(it) } },
                         onSoundToggle = { scope.launch { prefs.setTimerSoundEnabled(it) } },
                         onVibrateToggle = { scope.launch { prefs.setTimerVibrateEnabled(it) } },
-                        onAutoSharePdfToggle = { scope.launch { prefs.setAutoSharePdfEnabled(it) } }
+                        onWarningToggle = { scope.launch { prefs.setTimerWarningEnabled(it) } },
+                        onDefaultPrepChange = { scope.launch { prefs.setDefaultPrepSec(it) } },
+                        onDefaultShootChange = { scope.launch { prefs.setDefaultShootSec(it) } },
+                        onDefaultWarningChange = { scope.launch { prefs.setDefaultWarningSec(it) } },
+                        onCaptainCueToggle = { scope.launch { prefs.setCaptainCueEnabled(it) } },
+                        onCaptainCueAfterChange = { scope.launch { prefs.setCaptainCueAfterSec(it) } },
+                        onAutoSharePdfToggle = { scope.launch { prefs.setAutoSharePdfEnabled(it) } },
+                        onIncludePhotoInPdfToggle = { scope.launch { prefs.setIncludePhotoInPdfDefault(it) } },
+                        onScoringHapticsToggle = { scope.launch { prefs.setScoringHapticsEnabled(it) } }
                     )
                 }
             }
@@ -146,14 +158,24 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArcheryAppShell(
+    appSettings: AppSettings,
     themeMode: ThemeMode,
     soundEnabled: Boolean,
     vibrateEnabled: Boolean,
     autoSharePdfEnabled: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onDynamicColorToggle: (Boolean) -> Unit,
     onSoundToggle: (Boolean) -> Unit,
     onVibrateToggle: (Boolean) -> Unit,
-    onAutoSharePdfToggle: (Boolean) -> Unit
+    onWarningToggle: (Boolean) -> Unit,
+    onDefaultPrepChange: (Int) -> Unit,
+    onDefaultShootChange: (Int) -> Unit,
+    onDefaultWarningChange: (Int) -> Unit,
+    onCaptainCueToggle: (Boolean) -> Unit,
+    onCaptainCueAfterChange: (Int) -> Unit,
+    onAutoSharePdfToggle: (Boolean) -> Unit,
+    onIncludePhotoInPdfToggle: (Boolean) -> Unit,
+    onScoringHapticsToggle: (Boolean) -> Unit
 ) {
     val viewModel: ArcheryViewModel = viewModel(
         factory = viewModelFactory {
@@ -237,7 +259,7 @@ private fun ArcheryAppShell(
                                 )
                             }
                             Text(
-                                text = "ARCHERY PLAYER",
+                                text = "ARCHERY PLAYER 🎯",
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.Bold
@@ -335,13 +357,25 @@ private fun ArcheryAppShell(
                             roundsState = roundsState,
                             selectedPlayerId = selectedPlayer?.id,
                             activeSessionPlayerIds = activeSessionPlayerIds,
+                            includePhotoInPdfDefault = appSettings.includePhotoInPdfDefault,
                             onSelectAndScore = { player ->
                                 viewModel.selectPlayer(player)
                                 currentTab = AppTab.SCORE
                             },
-                            onSavePlayer = { name, bowType, club, existingId ->
-                                viewModel.savePlayer(name, bowType, club, existingId)
+                            onSavePlayer = { name, bowType, club, description, photoPath, isPinned, preferredDistance, preferredArrowsPerEnd, existingId ->
+                                viewModel.savePlayer(
+                                    name,
+                                    bowType,
+                                    club,
+                                    description,
+                                    photoPath,
+                                    isPinned,
+                                    preferredDistance,
+                                    preferredArrowsPerEnd,
+                                    existingId
+                                )
                             },
+                            onTogglePin = viewModel::togglePlayerPinned,
                             onDeletePlayer = viewModel::deletePlayer
                         )
                         AppTab.SCORE -> ScoreScreen(
@@ -421,14 +455,23 @@ private fun ArcheryAppShell(
 
     if (showSettingsSheet) {
         SettingsBottomSheet(
-            themeMode = themeMode,
-            timerSoundEnabled = soundEnabled,
-            timerVibrateEnabled = vibrateEnabled,
-            autoSharePdfEnabled = autoSharePdfEnabled,
+            appSettings = appSettings,
+            playersCount = playersList.size,
+            roundsCount = allRoundsList.size,
+            totalArrows = allRoundsList.sumOf { it.arrowsCount.toLong() },
             onThemeModeChange = onThemeModeChange,
+            onDynamicColorToggle = onDynamicColorToggle,
             onSoundToggle = onSoundToggle,
             onVibrateToggle = onVibrateToggle,
+            onWarningToggle = onWarningToggle,
+            onDefaultPrepChange = onDefaultPrepChange,
+            onDefaultShootChange = onDefaultShootChange,
+            onDefaultWarningChange = onDefaultWarningChange,
+            onCaptainCueToggle = onCaptainCueToggle,
+            onCaptainCueAfterChange = onCaptainCueAfterChange,
             onAutoSharePdfToggle = onAutoSharePdfToggle,
+            onIncludePhotoInPdfToggle = onIncludePhotoInPdfToggle,
+            onScoringHapticsToggle = onScoringHapticsToggle,
             onDismiss = { showSettingsSheet = false }
         )
     }
