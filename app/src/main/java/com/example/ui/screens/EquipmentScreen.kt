@@ -58,6 +58,7 @@ import com.example.data.BowProfile
 import com.example.data.BowType
 import com.example.data.SightMark
 import com.example.data.UiState
+import com.example.data.tr
 import com.example.ui.theme.ArcheryEmerald
 import com.example.ui.theme.ArcheryGold
 import com.example.ui.theme.LightHeroCard
@@ -102,7 +103,7 @@ fun EquipmentScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("أقواسي ومعداتي", style = MaterialTheme.typography.headlineMedium)
+                Text(tr("أقواسي ومعداتي", "My Bows & Gear"), style = MaterialTheme.typography.headlineMedium)
                 Button(
                     onClick = {
                         editingBow = null
@@ -113,7 +114,7 @@ fun EquipmentScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("إضافة قوس")
+                    Text(tr("إضافة قوس", "Add Bow"))
                 }
             }
         }
@@ -140,9 +141,12 @@ fun EquipmentScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(40.dp)
                         )
-                        Text("أضف مواصفات قوسك", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("أضف مواصفات قوسك", "Add Your Bow Setup"), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "احفظ قوة الشد (lbs)، طول السحب، نوع السهام، وارتفاع الوتر لمتابعة إعداداتك بسهولة.",
+                            tr(
+                                "احفظ قوة الشد (lbs)، طول السحب، نوع السهام، وارتفاع الوتر لمتابعة إعداداتك بسهولة.",
+                                "Save draw weight (lbs), draw length, arrow specs, and brace height for quick reference."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -175,7 +179,7 @@ fun EquipmentScreen(
                             ) {
                                 Icon(
                                     imageVector = if (bow.active) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = "تعيين كقوس أساسي",
+                                    contentDescription = tr("تعيين كقوس أساسي", "Set as active bow"),
                                     tint = if (bow.active) ArcheryGold else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Column {
@@ -185,7 +189,7 @@ fun EquipmentScreen(
                                         color = if (bow.active) Color.White else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = BowType.safeFrom(bow.bowType).labelAr,
+                                        text = BowType.safeFrom(bow.bowType).label(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (bow.active) ArcheryGold else MaterialTheme.colorScheme.primary
                                     )
@@ -198,14 +202,14 @@ fun EquipmentScreen(
                                 }) {
                                     Icon(
                                         Icons.Rounded.Edit,
-                                        contentDescription = "تعديل القوس",
+                                        contentDescription = tr("تعديل القوس", "Edit bow"),
                                         tint = if (bow.active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 IconButton(onClick = { onDeleteBow(bow.id) }) {
                                     Icon(
                                         Icons.Rounded.Delete,
-                                        contentDescription = "حذف القوس",
+                                        contentDescription = tr("حذف القوس", "Delete bow"),
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -233,7 +237,7 @@ fun EquipmentScreen(
                         }
                         if (bow.arrowSpec.isNotBlank()) {
                             Text(
-                                text = "السهام: ${bow.arrowSpec}",
+                                text = tr("السهام: ${bow.arrowSpec}", "Arrows: ${bow.arrowSpec}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (bow.active) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -253,7 +257,7 @@ fun EquipmentScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("علامات النيشان (Sight Marks)", style = MaterialTheme.typography.titleLarge)
+                Text(tr("علامات النيشان (Sight Marks)", "Sight Marks"), style = MaterialTheme.typography.titleLarge)
                 Button(
                     onClick = {
                         editingMark = null
@@ -264,7 +268,7 @@ fun EquipmentScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("إضافة مسافة")
+                    Text(tr("إضافة مسافة", "Add Mark"))
                 }
             }
         }
@@ -301,19 +305,19 @@ fun EquipmentScreen(
                             OutlinedTextField(
                                 value = estimateDistText,
                                 onValueChange = { if (it.length <= 3) estimateDistText = it.filter(Char::isDigit) },
-                                label = { Text("تقدير لمسافة (م)") },
+                                label = { Text(tr("تقدير لمسافة (م)", "Estimate Dist (m)")) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.width(150.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "القراءة التقديرية",
+                                    text = tr("القراءة التقديرية", "Estimated Mark"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = if (estimate != null) "%.2f".format(estimate) else "أدخل مسافة",
+                                    text = if (estimate != null) "%.2f".format(estimate) else tr("أدخل مسافة", "Enter distance"),
                                     style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -340,7 +344,10 @@ fun EquipmentScreen(
                     ) {
                         Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            "سجّل علامات النيشان لمسافاتك (18م، 30م، 50م، 70م) لتعود لها فوراً في كل تمرين أو بطولة.",
+                            tr(
+                                "سجّل علامات النيشان لمسافاتك (18م، 30م، 50م، 70م) لتعود لها فوراً في كل تمرين أو بطولة.",
+                                "Save sight marks for your distances (18m, 30m, 50m, 70m) for instant access during practice and tournaments."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -370,7 +377,7 @@ fun EquipmentScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "${mark.distanceMeters}م",
+                                    text = tr("${mark.distanceMeters}م", "${mark.distanceMeters}m"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = ArcheryEmerald
                                 )
@@ -378,12 +385,15 @@ fun EquipmentScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "ارتفاع: ${mark.elevation}" + if (mark.windage.isNotBlank()) "  •  رياح: ${mark.windage}" else "",
+                                text = tr(
+                                    "ارتفاع: ${mark.elevation}" + if (mark.windage.isNotBlank()) "  •  رياح: ${mark.windage}" else "",
+                                    "Elev: ${mark.elevation}" + if (mark.windage.isNotBlank()) "  •  Wind: ${mark.windage}" else ""
+                                ),
                                 style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = listOf(mark.bowName, mark.notes).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "بدون ملاحظات" },
+                                text = listOf(mark.bowName, mark.notes).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { tr("بدون ملاحظات", "No notes") },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -392,10 +402,10 @@ fun EquipmentScreen(
                             editingMark = mark
                             showMarkDialog = true
                         }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل العلامة")
+                            Icon(Icons.Rounded.Edit, contentDescription = tr("تعديل العلامة", "Edit mark"))
                         }
                         IconButton(onClick = { onDeleteSightMark(mark.id) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "حذف العلامة", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Rounded.Delete, contentDescription = tr("حذف العلامة", "Delete mark"), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -470,7 +480,12 @@ private fun BowEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "إضافة قوس جديد" else "تعديل القوس") },
+        title = {
+            Text(
+                if (initial == null) tr("إضافة قوس جديد", "Add New Bow")
+                else tr("تعديل القوس", "Edit Bow")
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -479,7 +494,7 @@ private fun BowEditDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 60) name = it },
-                    label = { Text("اسم القوس / الموديل") },
+                    label = { Text(tr("اسم القوس / الموديل", "Bow Name / Model")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -488,7 +503,7 @@ private fun BowEditDialog(
                         FilterChip(
                             selected = bowType == type,
                             onClick = { bowType = type },
-                            label = { Text(type.labelAr) }
+                            label = { Text(type.label()) }
                         )
                     }
                 }
@@ -496,7 +511,7 @@ private fun BowEditDialog(
                     OutlinedTextField(
                         value = weight,
                         onValueChange = { weight = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("القوة (lbs)") },
+                        label = { Text(tr("القوة (lbs)", "Weight (lbs)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -504,7 +519,7 @@ private fun BowEditDialog(
                     OutlinedTextField(
                         value = length,
                         onValueChange = { length = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("السحب (in)") },
+                        label = { Text(tr("السحب (in)", "Draw (in)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -513,7 +528,7 @@ private fun BowEditDialog(
                 OutlinedTextField(
                     value = arrowSpec,
                     onValueChange = { if (it.length <= 80) arrowSpec = it },
-                    label = { Text("مواصفات السهم (Spine / Length)") },
+                    label = { Text(tr("مواصفات السهم (Spine / Length)", "Arrow Spec (Spine / Length)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -536,7 +551,7 @@ private fun BowEditDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { if (it.length <= 250) notes = it },
-                    label = { Text("ملاحظات الضبط") },
+                    label = { Text(tr("ملاحظات الضبط", "Tuning Notes")) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -562,9 +577,9 @@ private fun BowEditDialog(
                     }
                 },
                 enabled = name.isNotBlank()
-            ) { Text("حفظ") }
+            ) { Text(tr("حفظ", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("إلغاء", "Cancel")) } }
     )
 }
 
@@ -582,7 +597,12 @@ private fun SightMarkEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "إضافة علامة نيشان" else "تعديل العلامة") },
+        title = {
+            Text(
+                if (initial == null) tr("إضافة علامة نيشان", "Add Sight Mark")
+                else tr("تعديل العلامة", "Edit Sight Mark")
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -590,14 +610,14 @@ private fun SightMarkEditDialog(
                         FilterChip(
                             selected = distance == d.toString(),
                             onClick = { distance = d.toString() },
-                            label = { Text("${d}م") }
+                            label = { Text(tr("${d}م", "${d}m")) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = distance,
                     onValueChange = { if (it.length <= 3) distance = it.filter(Char::isDigit) },
-                    label = { Text("المسافة (متر)") },
+                    label = { Text(tr("المسافة (متر)", "Distance (m)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -605,21 +625,21 @@ private fun SightMarkEditDialog(
                 OutlinedTextField(
                     value = elevation,
                     onValueChange = { if (it.length <= 30) elevation = it },
-                    label = { Text("ارتفاع النيشان (مثال: 6.4)") },
+                    label = { Text(tr("ارتفاع النيشان (مثال: 6.4)", "Elevation (e.g. 6.4)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = windage,
                     onValueChange = { if (it.length <= 30) windage = it },
-                    label = { Text("الرياح / الانحراف (اختياري)") },
+                    label = { Text(tr("الرياح / الانحراف (اختياري)", "Windage (optional)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { if (it.length <= 150) notes = it },
-                    label = { Text("ملاحظات") },
+                    label = { Text(tr("ملاحظات", "Notes")) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -641,8 +661,8 @@ private fun SightMarkEditDialog(
                     )
                 },
                 enabled = elevation.isNotBlank()
-            ) { Text("حفظ") }
+            ) { Text(tr("حفظ", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("إلغاء", "Cancel")) } }
     )
 }

@@ -148,6 +148,11 @@ fun ScoreScreen(
     var showDiscardDialog by remember { mutableStateOf(false) }
     var shareAllRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
 
+    val allReportTitle = tr(
+        "تقرير الإرسالات الكامل (جميع اللاعبين)",
+        "Full Ends Report (All Players)"
+    )
+
     if (activeSession == null) {
         EmptyScoreStartView(
             selectedPlayerName = selectedPlayer?.name ?: "",
@@ -155,7 +160,7 @@ fun ScoreScreen(
             savedRoundsCount = allRounds.size,
             onShareAllScores = {
                 shareAllRequest = PdfReportRequest.SummaryReport(
-                    title = "تقرير الإرسالات الكامل (جميع اللاعبين)",
+                    title = allReportTitle,
                     playerName = "",
                     rounds = allRounds,
                     players = allPlayers
@@ -225,8 +230,15 @@ fun ScoreScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("إلغاء الجولة الحالية؟") },
-            text = { Text("سيتم مسح السهام المسجلة في هذه الجلسة ولن تُحفظ في السجل.") },
+            title = { Text(tr("إلغاء الجولة الحالية؟", "Discard Current Round?")) },
+            text = {
+                Text(
+                    tr(
+                        "سيتم مسح السهام المسجلة في هذه الجلسة ولن تُحفظ في السجل.",
+                        "All recorded arrows in this session will be cleared without saving."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -235,12 +247,12 @@ fun ScoreScreen(
                     },
                     modifier = Modifier.testTag("confirm_discard_button")
                 ) {
-                    Text("إلغاء الجولة", color = MaterialTheme.colorScheme.error)
+                    Text(tr("إلغاء الجولة", "Discard"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("تراجع")
+                    Text(tr("تراجع", "Keep"))
                 }
             }
         )
@@ -304,12 +316,20 @@ private fun EmptyScoreStartView(
                                 .padding(18.dp)
                         ) {
                             Text(
-                                text = if (selectedPlayerName.isNotBlank()) "اللاعب: $selectedPlayerName" else "جاهز لرمي أول سهم؟",
+                                text = if (selectedPlayerName.isNotBlank()) {
+                                    tr("اللاعب: $selectedPlayerName", "Player: $selectedPlayerName")
+                                } else {
+                                    tr("جاهز لرمي أول سهم؟", "Ready to shoot?")
+                                },
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
                             Text(
-                                text = if (activeBowName.isNotBlank()) "القوس النشط: $activeBowName" else "اختر جولة جاهزة أو خصص مسافتك وعدد الإرسالات",
+                                text = if (activeBowName.isNotBlank()) {
+                                    tr("القوس النشط: $activeBowName", "Active bow: $activeBowName")
+                                } else {
+                                    tr("اختر جولة جاهزة أو خصص مسافتك وعدد الإرسالات", "Pick a preset round or customize your session")
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ArcheryGold
                             )
@@ -343,7 +363,11 @@ private fun EmptyScoreStartView(
                                 .height(48.dp)
                         ) {
                             Text(
-                                text = if (selectedPlayerName.isNotBlank()) "تغيير اللاعب ($selectedPlayerName)" else "اختيار / إضافة لاعب"
+                                text = if (selectedPlayerName.isNotBlank()) {
+                                    tr("تغيير اللاعب ($selectedPlayerName)", "Switch Player ($selectedPlayerName)")
+                                } else {
+                                    tr("اختيار / إضافة لاعب", "Select / Add Player")
+                                }
                             )
                         }
                         if (savedRoundsCount > 0) {
@@ -357,7 +381,7 @@ private fun EmptyScoreStartView(
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("مشاركة جميع السكورات ($savedRoundsCount جولة)")
+                                Text(tr("مشاركة جميع السكورات ($savedRoundsCount جولة)", "Share All Scores ($savedRoundsCount rounds)"))
                             }
                         }
                     }
@@ -367,7 +391,7 @@ private fun EmptyScoreStartView(
 
         item {
             Text(
-                text = "قوالب الجولات السريعة",
+                text = tr("قوالب الجولات السريعة", "Quick Round Templates"),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier
@@ -401,7 +425,7 @@ private fun EmptyScoreStartView(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = "${template.distanceMeters}م",
+                                text = tr("${template.distanceMeters}م", "${template.distanceMeters}m"),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.Bold
@@ -412,12 +436,12 @@ private fun EmptyScoreStartView(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = template.title,
+                            text = tr(template.title, template.titleEn),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${template.subtitle} • ${template.targetFace.labelAr}",
+                            text = "${tr(template.subtitle, template.subtitleEn)} • ${template.targetFace.label()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -496,7 +520,7 @@ private fun ActiveScoringView(
                                         .padding(bottom = 4.dp)
                                 ) {
                                     Text(
-                                        text = "اللاعب: ${session.playerName}",
+                                        text = tr("اللاعب: ${session.playerName}", "Player: ${session.playerName}"),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = ArcheryGold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -511,7 +535,10 @@ private fun ActiveScoringView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${session.distanceMeters}م • ${session.weather.labelAr} • ${session.arrowsPerEnd} أسهم/إرسال",
+                                text = tr(
+                                    "${session.distanceMeters}م • ${session.weather.labelAr} • ${session.arrowsPerEnd} أسهم/إرسال",
+                                    "${session.distanceMeters}m • ${session.weather.labelEn} • ${session.arrowsPerEnd} arrows/end"
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8)
                             )
@@ -535,7 +562,7 @@ private fun ActiveScoringView(
                             ) {
                                 Icon(
                                     Icons.Rounded.Close,
-                                    contentDescription = "إلغاء الجولة",
+                                    contentDescription = tr("إلغاء الجولة", "Discard round"),
                                     tint = Color(0xFF94A3B8)
                                 )
                             }
@@ -608,7 +635,7 @@ private fun ActiveScoringView(
                         )
                         if (session.totalArrowsRecorded > 0) {
                             Text(
-                                text = "المتوقع: ${session.projectedFinalTotal}",
+                                text = tr("المتوقع: ${session.projectedFinalTotal}", "Projected: ${session.projectedFinalTotal}"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = ArcheryGold
                             )
@@ -636,12 +663,12 @@ private fun ActiveScoringView(
                 ) {
                     Column {
                         Text(
-                            text = "الإرسال الحالي #${session.currentEndNumber}",
+                            text = tr("الإرسال الحالي #${session.currentEndNumber}", "Current End #${session.currentEndNumber}"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "مجموع الإرسال: ${session.currentEndScore}",
+                            text = tr("مجموع الإرسال: ${session.currentEndScore}", "End score: ${session.currentEndScore}"),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -692,7 +719,7 @@ private fun ActiveScoringView(
                 ModeSegmentButton(
                     selected = scoringMode == ScoringInputMode.KEYPAD,
                     icon = Icons.Rounded.Dialpad,
-                    label = "لوحة النقاط",
+                    label = tr("لوحة النقاط", "Keypad"),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("mode_keypad_button"),
@@ -701,7 +728,7 @@ private fun ActiveScoringView(
                 ModeSegmentButton(
                     selected = scoringMode == ScoringInputMode.TARGET,
                     icon = Icons.Rounded.GpsFixed,
-                    label = "الهدف التفاعلي",
+                    label = tr("الهدف التفاعلي", "Target Face"),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("mode_target_button"),
@@ -739,7 +766,7 @@ private fun ActiveScoringView(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "اضغط أو اسحب على الحلقة لتحديد مكان السهم",
+                                text = tr("اضغط أو اسحب على الحلقة لتحديد مكان السهم", "Tap or drag on the ring to plot an arrow"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -807,7 +834,7 @@ private fun ActiveScoringView(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("إرسال جديد", maxLines = 1)
+                        Text(tr("إرسال جديد", "Next End"), maxLines = 1)
                     }
                 }
 
@@ -848,7 +875,7 @@ private fun ActiveScoringView(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "جدول الإرسالات والمجموع التراكمي",
+                        text = tr("جدول الإرسالات والمجموع التراكمي", "End-by-End Scorecard"),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -925,7 +952,7 @@ private fun ActiveScoringView(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "تراكمي $runningTotal",
+                                    text = tr("تراكمي $runningTotal", "Tot $runningTotal"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -936,7 +963,7 @@ private fun ActiveScoringView(
                             ) {
                                 Icon(
                                     imageVector = if (endNote.isNotBlank()) Icons.Rounded.StickyNote2 else Icons.Rounded.EditNote,
-                                    contentDescription = "ملاحظة الإرسال E${index + 1}",
+                                    contentDescription = tr("ملاحظة الإرسال E${index + 1}", "End note E${index + 1}"),
                                     tint = if (endNote.isNotBlank()) ArcheryGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(21.dp)
                                 )
@@ -947,7 +974,7 @@ private fun ActiveScoringView(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
-                                    contentDescription = "حذف الإرسال",
+                                    contentDescription = tr("حذف الإرسال", "Delete end"),
                                     tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -1216,7 +1243,8 @@ private fun NewRoundBottomSheet(
     onCreate: (String, RoundType, Int, TargetFaceType, Int, Int, WeatherCondition, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var title by remember { mutableStateOf("جولة تدريبية") }
+    val defaultTitle = tr("جولة تدريبية", "Practice Round")
+    var title by remember { mutableStateOf(defaultTitle) }
     var roundType by remember { mutableStateOf(RoundType.TRAINING) }
     var distanceText by remember { mutableStateOf(defaultDistance.toString()) }
     var targetFace by remember { mutableStateOf(TargetFaceType.FULL_10_RING) }
@@ -1237,12 +1265,12 @@ private fun NewRoundBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("إعداد جولة جديدة", style = MaterialTheme.typography.headlineMedium)
+            Text(tr("إعداد جولة جديدة", "Setup New Round"), style = MaterialTheme.typography.headlineMedium)
 
             OutlinedTextField(
                 value = title,
                 onValueChange = { if (it.length <= 80) title = it },
-                label = { Text("اسم الجولة") },
+                label = { Text(tr("اسم الجولة", "Round Name")) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1253,7 +1281,7 @@ private fun NewRoundBottomSheet(
                 OutlinedTextField(
                     value = distanceText,
                     onValueChange = { if (it.length <= 3) distanceText = it.filter(Char::isDigit) },
-                    label = { Text("المسافة (متر)") },
+                    label = { Text(tr("المسافة (متر)", "Distance (m)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -1261,63 +1289,66 @@ private fun NewRoundBottomSheet(
                 OutlinedTextField(
                     value = bowName,
                     onValueChange = { if (it.length <= 60) bowName = it },
-                    label = { Text("القوس") },
+                    label = { Text(tr("القوس", "Bow")) },
                     singleLine = true,
                     modifier = Modifier.weight(1.3f)
                 )
             }
 
-            Text("نوع الجولة", style = MaterialTheme.typography.labelLarge)
+            Text(tr("نوع الجولة", "Round Type"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(RoundType.entries) { type ->
                     FilterChip(
                         selected = roundType == type,
                         onClick = { roundType = type },
-                        label = { Text(type.labelAr) }
+                        label = { Text(type.label()) }
                     )
                 }
             }
 
-            Text("عدد السهام في كل إرسال: $arrowsPerEnd", style = MaterialTheme.typography.labelLarge)
+            Text(tr("عدد السهام في كل إرسال: $arrowsPerEnd", "Arrows per end: $arrowsPerEnd"), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 4, 6).forEach { count ->
                     FilterChip(
                         selected = arrowsPerEnd == count,
                         onClick = { arrowsPerEnd = count },
-                        label = { Text("$count أسهم") }
+                        label = { Text(tr("$count أسهم", "$count arrows")) }
                     )
                 }
             }
 
-            Text("عدد الإرسالات: $totalEnds (المجموع ${arrowsPerEnd * totalEnds} سهم)", style = MaterialTheme.typography.labelLarge)
+            Text(
+                tr("عدد الإرسالات: $totalEnds (المجموع ${arrowsPerEnd * totalEnds} سهم)", "Ends: $totalEnds (Total ${arrowsPerEnd * totalEnds} arrows)"),
+                style = MaterialTheme.typography.labelLarge
+            )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(6, 10, 12, 20)) { endsCount ->
                     FilterChip(
                         selected = totalEnds == endsCount,
                         onClick = { totalEnds = endsCount },
-                        label = { Text("$endsCount إرسال") }
+                        label = { Text(tr("$endsCount إرسال", "$endsCount ends")) }
                     )
                 }
             }
 
-            Text("وجه الهدف", style = MaterialTheme.typography.labelLarge)
+            Text(tr("وجه الهدف", "Target Face"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(TargetFaceType.entries) { face ->
                     FilterChip(
                         selected = targetFace == face,
                         onClick = { targetFace = face },
-                        label = { Text(face.labelAr) }
+                        label = { Text(face.label()) }
                     )
                 }
             }
 
-            Text("حالة الطقس / الصالة", style = MaterialTheme.typography.labelLarge)
+            Text(tr("حالة الطقس / الصالة", "Weather / Venue"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(WeatherCondition.entries) { w ->
                     FilterChip(
                         selected = weather == w,
                         onClick = { weather = w },
-                        label = { Text(w.labelAr) }
+                        label = { Text(w.label()) }
                     )
                 }
             }
@@ -1336,7 +1367,7 @@ private fun NewRoundBottomSheet(
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("ابدأ التسجيل الآن", style = MaterialTheme.typography.titleMedium)
+                Text(tr("ابدأ التسجيل الآن", "Start Scoring Now"), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -1359,7 +1390,7 @@ private fun SaveRoundDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("حفظ الجولة في السجل") },
+        title = { Text(tr("حفظ الجولة في السجل", "Save Round to History")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
@@ -1367,7 +1398,10 @@ private fun SaveRoundDialog(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "المجموع: ${session.totalScore} • الإرسالات: ${session.allEndsForDisplay.size} • السهام: ${session.totalArrowsRecorded} • المعدل: %.2f".format(session.averageArrow),
+                        text = tr(
+                            "المجموع: ${session.totalScore} • الإرسالات: ${session.allEndsForDisplay.size} • السهام: ${session.totalArrowsRecorded} • المعدل: %.2f".format(session.averageArrow),
+                            "Total: ${session.totalScore} • Ends: ${session.allEndsForDisplay.size} • Arrows: ${session.totalArrowsRecorded} • Avg: %.2f".format(session.averageArrow)
+                        ),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(12.dp)
@@ -1376,14 +1410,14 @@ private fun SaveRoundDialog(
                 OutlinedTextField(
                     value = bowName,
                     onValueChange = { if (it.length <= 60) bowName = it },
-                    label = { Text("اسم القوس المستخدم") },
+                    label = { Text(tr("اسم القوس المستخدم", "Bow Used")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { if (it.length <= 300) notes = it },
-                    label = { Text("ملاحظات عن الأداء أو الوقفة") },
+                    label = { Text(tr("ملاحظات عن الأداء أو الوقفة", "Form or Session Notes")) },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1392,7 +1426,7 @@ private fun SaveRoundDialog(
                         FilterChip(
                             selected = weather == w,
                             onClick = { weather = w },
-                            label = { Text(w.labelAr) }
+                            label = { Text(w.label()) }
                         )
                     }
                 }
@@ -1404,11 +1438,11 @@ private fun SaveRoundDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "مشاركة تلقائية كـ PDF بعد الحفظ",
+                            text = tr("مشاركة تلقائية كـ PDF بعد الحفظ", "Auto-share PDF after save"),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
-                            text = "يفتح نافذة المشاركة فور حفظ الجولة",
+                            text = tr("يفتح نافذة المشاركة فور حفظ الجولة", "Opens share sheet right after saving"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1430,11 +1464,14 @@ private fun SaveRoundDialog(
                 enabled = !isSaving,
                 modifier = Modifier.testTag("confirm_save_round_button")
             ) {
-                Text(if (shareAfterSave) "حفظ ومشاركة PDF" else "حفظ الآن")
+                Text(
+                    if (shareAfterSave) tr("حفظ ومشاركة PDF", "Save & Share PDF")
+                    else tr("حفظ الآن", "Save Now")
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("رجوع") }
+            TextButton(onClick = onDismiss) { Text(tr("رجوع", "Back")) }
         }
     )
 }

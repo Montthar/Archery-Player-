@@ -160,8 +160,9 @@ class OfflineScopeTargetAnalyzer(
         if (calibratedTargets.isEmpty()) return null
 
         // Detect arrow hits inside each calibrated target face
+        val isInnerFace = detectedFace != TargetFaceType.FULL_10_RING
         val allCandidates = mutableListOf<ArrowCandidate>()
-        for (target in calibratedTargets) {
+        calibratedTargets.forEachIndexed { targetIndex, target ->
             allCandidates += detectArrowsInTarget(
                 classes = classes,
                 lumas = lumas,
@@ -169,23 +170,44 @@ class OfflineScopeTargetAnalyzer(
                 w = w,
                 h = h,
                 target = target,
-                faceType = detectedFace
+                faceType = detectedFace,
+                targetIndex = targetIndex
             )
         }
 
         // Sort strongest anomaly hits first, keep reasonable end count
         val maxArrows = expectedArrowCount?.coerceIn(1, 12) ?: 6
-        val chosen = allCandidates
+        val chosenCandidates = allCandidates
             .sortedByDescending { it.confidence }
             .take(maxArrows)
             .sortedByDescending { tokenToSortValue(it.token) }
-            .map { ArrowShot(token = it.token, normX = it.normX, normY = it.normY) }
+
+        val chosen = chosenCandidates.map { ArrowShot(token = it.token, normX = it.normX, normY = it.normY) }
+        val targetOverlays = calibratedTargets.map { t ->
+            ScopeTargetOverlay(
+                cxNorm = (t.cx / w.toFloat()).coerceIn(0f, 1f),
+                cyNorm = (t.cy / h.toFloat()).coerceIn(0f, 1f),
+                rxNorm = (t.rx / w.toFloat()).coerceIn(0.01f, 1f),
+                ryNorm = (t.ry / h.toFloat()).coerceIn(0.01f, 1f),
+                isInnerFace = isInnerFace
+            )
+        }
+        val arrowOverlays = chosenCandidates.map {
+            ScopeArrowOverlay(
+                token = it.token,
+                normX = it.normX,
+                normY = it.normY,
+                targetIndex = it.targetIndex
+            )
+        }
 
         val summary = buildSummaryNote(detectedFace, chosen.size)
         return ScopeDetectedEnd(
             arrows = chosen,
             targetFace = detectedFace,
-            summaryNote = summary
+            summaryNote = summary,
+            targetOverlays = targetOverlays,
+            arrowOverlays = arrowOverlays
         )
     }
 
@@ -431,7 +453,8 @@ class OfflineScopeTargetAnalyzer(
         w: Int,
         h: Int,
         target: TargetGeometry,
-        faceType: TargetFaceType
+        faceType: TargetFaceType,
+        targetIndex: Int
     ): List<ArrowCandidate> {
         val isInner = faceType != TargetFaceType.FULL_10_RING
         val minX = (target.cx - target.rx * 1.02f).toInt().coerceIn(2, w - 3)
@@ -622,7 +645,8 @@ class OfflineScopeTargetAnalyzer(
                         token = token,
                         normX = normX,
                         normY = normY,
-                        confidence = confidence
+                        confidence = confidence,
+                        targetIndex = targetIndex
                     )
                 )
             }
@@ -752,7 +776,8 @@ class OfflineScopeTargetAnalyzer(
         val token: String,
         val normX: Float,
         val normY: Float,
-        val confidence: Float
+        val confidence: Float,
+        val targetIndex: Int = 0
     )
 
     private companion object {

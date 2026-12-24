@@ -65,6 +65,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.CaptainCueItem
+import com.example.data.LocalAppLanguage
+import com.example.data.tr
 import com.example.ui.theme.ArcheryAmber
 import com.example.ui.theme.ArcheryCrimson
 import com.example.ui.theme.ArcheryEmerald
@@ -81,12 +83,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-enum class TimerPhase(val labelAr: String) {
-    READY("جاهز على خط الانتظار"),
-    PREP("التجهيز (صفارتان)"),
-    SHOOT("ارمِ الآن (صفارة واحدة)"),
-    WARNING("وقت الإنذار المتبقي"),
-    FINISHED("انتهى الوقت (3 صفارات)")
+enum class TimerPhase(val labelAr: String, val labelEn: String) {
+    READY("جاهز على خط الانتظار", "Ready on Waiting Line"),
+    PREP("التجهيز (صفارتان)", "Prepare (2 Whistles)"),
+    SHOOT("ارمِ الآن (صفارة واحدة)", "Shoot Now (1 Whistle)"),
+    WARNING("وقت الإنذار المتبقي", "Warning Time Remaining"),
+    FINISHED("انتهى الوقت (3 صفارات)", "Time Up (3 Whistles)")
 }
 
 private const val MAX_CAPTAIN_CUES = 8
@@ -109,10 +111,19 @@ fun TimerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val shootPresets = remember { listOf(90 to "90ث", 120 to "120ث", 180 to "180ث", 240 to "240ث") }
+    val language = LocalAppLanguage.current
+    val useEn = !language.isRtl
+    val shootPresets = remember(useEn) {
+        val unit = if (useEn) "s" else "ث"
+        listOf(90 to "90$unit", 120 to "120$unit", 180 to "180$unit", 240 to "240$unit")
+    }
     val prepPresets = remember { listOf(10, 15, 20, 30) }
     val warnPresets = remember { listOf(15, 20, 30, 45) }
-    val cuePresets = remember { listOf(30 to "30ث", 60 to "1 د", 90 to "1:30", 120 to "2 د", 180 to "3 د") }
+    val cuePresets = remember(useEn) {
+        val secU = if (useEn) "s" else "ث"
+        val minU = if (useEn) "m" else " د"
+        listOf(30 to "30$secU", 60 to "1$minU", 90 to "1:30", 120 to "2$minU", 180 to "3$minU")
+    }
 
     var selectedWhistle by remember(whistleType) { mutableStateOf(whistleType) }
     var prepDurationSec by remember(defaultPrepSec) { mutableIntStateOf(defaultPrepSec) }
@@ -180,10 +191,11 @@ fun TimerScreen(
 
                 if (dueCues.isNotEmpty()) {
                     triggeredCueIds = triggeredCueIds + dueCues.map { it.id }
-                    val combinedSpeech = dueCues.joinToString("، ") { cue ->
-                        cue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec) }
+                    val sep = if (useEn) ", " else "، "
+                    val combinedSpeech = dueCues.joinToString(sep) { cue ->
+                        cue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec, useEnglish = useEn) }
                     }
-                    CaptainVoiceSpeaker.speak(context, combinedSpeech, soundEnabled = true, vibrateEnabled = vibrateEnabled)
+                    CaptainVoiceSpeaker.speak(context, combinedSpeech, soundEnabled = true, vibrateEnabled = vibrateEnabled, useEnglish = useEn)
                 }
 
                 val shouldFireWarning = warningEnabled &&
@@ -255,7 +267,11 @@ fun TimerScreen(
                         color = ringColor.copy(alpha = 0.2f)
                     ) {
                         Text(
-                            text = if (phase == TimerPhase.WARNING) "تنبيه! متبقي $warningSec ثانية" else phase.labelAr,
+                            text = if (phase == TimerPhase.WARNING) {
+                                tr("تنبيه! متبقي $warningSec ثانية", "Warning! ${warningSec}s left")
+                            } else {
+                                tr(phase.labelAr, phase.labelEn)
+                            },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = ringColor,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -299,10 +315,10 @@ fun TimerScreen(
                             )
                             Text(
                                 text = when (phase) {
-                                    TimerPhase.READY -> "تجهيز ${prepDurationSec}ث • رمي ${shootDurationSec}ث"
-                                    TimerPhase.PREP -> "متبقي للتجهيز ${remainingSec}ث"
-                                    TimerPhase.SHOOT, TimerPhase.WARNING -> "متبقي للرمي ${remainingSec}ث"
-                                    TimerPhase.FINISHED -> "توقف واسحب السهام"
+                                    TimerPhase.READY -> tr("تجهيز ${prepDurationSec}ث • رمي ${shootDurationSec}ث", "Prep ${prepDurationSec}s • Shoot ${shootDurationSec}s")
+                                    TimerPhase.PREP -> tr("متبقي للتجهيز ${remainingSec}ث", "Prep left: ${remainingSec}s")
+                                    TimerPhase.SHOOT, TimerPhase.WARNING -> tr("متبقي للرمي ${remainingSec}ث", "Shoot left: ${remainingSec}s")
+                                    TimerPhase.FINISHED -> tr("توقف واسحب السهام", "Stop & retrieve arrows")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1)
@@ -315,14 +331,22 @@ fun TimerScreen(
                         val doneCount = activeCuesSorted.count { it.id in triggeredCueIds }
                         val nextCue = activeCuesSorted.firstOrNull { it.id !in triggeredCueIds }
                         val cueBadgeText = when {
-                            nextCue == null -> "✓ اكتملت تنبيهات الكابتن (${activeCuesSorted.size}/${activeCuesSorted.size})"
+                            nextCue == null -> tr(
+                                "✓ اكتملت تنبيهات الكابتن (${activeCuesSorted.size}/${activeCuesSorted.size})",
+                                "✓ Captain cues completed (${activeCuesSorted.size}/${activeCuesSorted.size})"
+                            )
                             phase == TimerPhase.SHOOT || phase == TimerPhase.WARNING -> {
                                 val secUntil = (nextCue.afterSec - elapsed).coerceAtLeast(0)
-                                val msgPreview = nextCue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(nextCue.afterSec) }
-                                "التنبيه القادم (${doneCount + 1}/${activeCuesSorted.size}) خلال %d:%02d — \"$msgPreview\""
-                                    .format(secUntil / 60, secUntil % 60)
+                                val msgPreview = nextCue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(nextCue.afterSec, useEnglish = useEn) }
+                                tr(
+                                    "التنبيه القادم (${doneCount + 1}/${activeCuesSorted.size}) خلال %d:%02d — \"$msgPreview\"",
+                                    "Next cue (${doneCount + 1}/${activeCuesSorted.size}) in %d:%02d — \"$msgPreview\""
+                                ).format(secUntil / 60, secUntil % 60)
                             }
-                            else -> "مجدول ${activeCuesSorted.size} تنبيهات صوتية للكابتن (أولها بعد ${formatDurationAr(nextCue.afterSec)})"
+                            else -> tr(
+                                "مجدول ${activeCuesSorted.size} تنبيهات صوتية للكابتن (أولها بعد ${formatDuration(nextCue.afterSec, false)})",
+                                "${activeCuesSorted.size} captain voice cues scheduled (first at ${formatDuration(nextCue.afterSec, true)})"
+                            )
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -374,7 +398,7 @@ fun TimerScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (isRunning) "إيقاف مؤقت" else "ابدأ (صافرتان)",
+                                text = if (isRunning) tr("إيقاف مؤقت", "Pause") else tr("ابدأ (صافرتان)", "Start (2 Whistles)"),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 maxLines = 1
                             )
@@ -394,7 +418,7 @@ fun TimerScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.height(52.dp)
                             ) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = "بدء الرماية الآن", tint = Color.White)
+                                Icon(Icons.Rounded.SkipNext, contentDescription = tr("بدء الرماية الآن", "Skip to shoot"), tint = Color.White)
                             }
                         }
 
@@ -411,7 +435,7 @@ fun TimerScreen(
                                 .height(52.dp)
                                 .testTag("timer_reset_button")
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "إعادة ضبط المؤقت", tint = Color.White)
+                            Icon(Icons.Rounded.Refresh, contentDescription = tr("إعادة ضبط المؤقت", "Reset timer"), tint = Color.White)
                         }
                     }
 
@@ -436,7 +460,7 @@ fun TimerScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "نوع الصفارة والاختبار",
+                                    text = tr("نوع الصفارة والاختبار", "Whistle Type & Test"),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White
                                 )
@@ -458,7 +482,7 @@ fun TimerScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = type.labelAr,
+                                                text = tr(type.labelAr, type.labelEn),
                                                 color = if (selected) Color(0xFF0F172A) else Color.White
                                             )
                                         },
@@ -469,7 +493,10 @@ fun TimerScreen(
 
                             if (selectedWhistle == WhistleType.MUTED) {
                                 Text(
-                                    text = "تم منع صوت الصفارة — سيعمل الاهتزاز فقط إن كان مفعّلاً.",
+                                    text = tr(
+                                        "تم منع صوت الصفارة — سيعمل الاهتزاز فقط إن كان مفعّلاً.",
+                                        "Whistle sound muted — vibration still works if enabled."
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ArcheryAmber
                                 )
@@ -480,7 +507,7 @@ fun TimerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 WhistleTestButton(
-                                    label = "تجهيز (2)",
+                                    label = tr("تجهيز (2)", "Prep (2)"),
                                     color = ArcheryAmber,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
@@ -489,7 +516,7 @@ fun TimerScreen(
                                     }
                                 )
                                 WhistleTestButton(
-                                    label = "بداية (1)",
+                                    label = tr("بداية (1)", "Start (1)"),
                                     color = ArcheryEmerald,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
@@ -498,19 +525,19 @@ fun TimerScreen(
                                     }
                                 )
                                 WhistleTestButton(
-                                    label = "الكابتن",
+                                    label = tr("الكابتن", "Captain"),
                                     color = ArcheryGold,
                                     modifier = Modifier.weight(1.1f),
                                     onClick = {
                                         val firstCue = activeCuesSorted.firstOrNull() ?: cuesList.firstOrNull()
                                         val phrase = firstCue?.message?.trim()?.ifBlank {
-                                            CaptainVoiceSpeaker.defaultSpokenMessage(firstCue.afterSec)
-                                        } ?: CaptainVoiceSpeaker.defaultSpokenMessage(60)
-                                        CaptainVoiceSpeaker.speak(context, phrase, soundEnabled = true, vibrateEnabled = vibrateEnabled)
+                                            CaptainVoiceSpeaker.defaultSpokenMessage(firstCue.afterSec, useEnglish = useEn)
+                                        } ?: CaptainVoiceSpeaker.defaultSpokenMessage(60, useEnglish = useEn)
+                                        CaptainVoiceSpeaker.speak(context, phrase, soundEnabled = true, vibrateEnabled = vibrateEnabled, useEnglish = useEn)
                                     }
                                 )
                                 WhistleTestButton(
-                                    label = "انتهى (3)",
+                                    label = tr("انتهى (3)", "Stop (3)"),
                                     color = ArcheryCrimson,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
@@ -538,7 +565,7 @@ fun TimerScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("إعدادات المدرب وكلام الكابتن", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("إعدادات المدرب وكلام الكابتن", "Coach Settings & Captain Voice"), style = MaterialTheme.typography.titleMedium)
 
                     // Multi-Cue Captain Voice Card
                     Surface(
@@ -563,11 +590,17 @@ fun TimerScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "تنبيهات الكابتن الصوتية (${cuesList.count { it.enabled }}/${cuesList.size})",
+                                        text = tr(
+                                            "تنبيهات الكابتن الصوتية (${cuesList.count { it.enabled }}/${cuesList.size})",
+                                            "Captain Voice Cues (${cuesList.count { it.enabled }}/${cuesList.size})"
+                                        ),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "أضف صوت الكابتن مرة أو 3 أو 4 مرات بأوقات وكلمات مختلفة.",
+                                        text = tr(
+                                            "أضف صوت الكابتن مرة أو 3 أو 4 مرات بأوقات وكلمات مختلفة.",
+                                            "Add multiple spoken captain cues at different times and phrases."
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -603,9 +636,9 @@ fun TimerScreen(
                                         },
                                         onTestSpeak = {
                                             val text = cue.message.trim().ifBlank {
-                                                CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec)
+                                                CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec, useEnglish = useEn)
                                             }
-                                            CaptainVoiceSpeaker.speak(context, text, soundEnabled = true, vibrateEnabled = vibrateEnabled)
+                                            CaptainVoiceSpeaker.speak(context, text, soundEnabled = true, vibrateEnabled = vibrateEnabled, useEnglish = useEn)
                                         }
                                     )
                                 }
@@ -634,7 +667,12 @@ fun TimerScreen(
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("إضافة تنبيه صوتي جديد للكابتن (${cuesList.size}/$MAX_CAPTAIN_CUES)")
+                                        Text(
+                                            tr(
+                                                "إضافة تنبيه صوتي جديد للكابتن (${cuesList.size}/$MAX_CAPTAIN_CUES)",
+                                                "Add Captain Voice Cue (${cuesList.size}/$MAX_CAPTAIN_CUES)"
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -642,11 +680,12 @@ fun TimerScreen(
                     }
 
                     CoachTimeStepper(
-                        label = "وقت التجهيز (قبل صفارة البداية)",
+                        label = tr("وقت التجهيز (قبل صفارة البداية)", "Prep Time (before start whistle)"),
                         seconds = prepDurationSec,
                         step = 5,
                         min = 5,
                         max = 60,
+                        displayFormatter = { if (useEn) "${it}s" else "${it}ث" },
                         onValueChange = { newVal ->
                             prepDurationSec = newVal
                             if (phase == TimerPhase.PREP && !isRunning) remainingSec = newVal
@@ -662,17 +701,18 @@ fun TimerScreen(
                                     if (phase == TimerPhase.PREP && !isRunning) remainingSec = s
                                     onUpdateDefaults(s, shootDurationSec, warningSec)
                                 },
-                                label = { Text("${s}ث") }
+                                label = { Text(if (useEn) "${s}s" else "${s}ث") }
                             )
                         }
                     }
 
                     CoachTimeStepper(
-                        label = "مدة الرماية (كم ثانية لكل إرسال)",
+                        label = tr("مدة الرماية (كم ثانية لكل إرسال)", "Shooting Duration (per end)"),
                         seconds = shootDurationSec,
                         step = 10,
                         min = 10,
                         max = 600,
+                        displayFormatter = { if (useEn) "${it}s" else "${it}ث" },
                         onValueChange = { newVal ->
                             shootDurationSec = newVal
                             if (!isRunning && phase == TimerPhase.READY) remainingSec = newVal
@@ -698,11 +738,12 @@ fun TimerScreen(
                     }
 
                     CoachTimeStepper(
-                        label = "صافرة تنبيه قبل الانتهاء بـ",
+                        label = tr("صافرة تنبيه قبل الانتهاء بـ", "Warning Whistle Before End"),
                         seconds = warningSec,
                         step = 5,
                         min = 5,
                         max = 120,
+                        displayFormatter = { if (useEn) "${it}s" else "${it}ث" },
                         onValueChange = { newVal ->
                             warningSec = newVal
                             onUpdateDefaults(prepDurationSec, shootDurationSec, newVal)
@@ -716,7 +757,7 @@ fun TimerScreen(
                                     warningSec = s
                                     onUpdateDefaults(prepDurationSec, shootDurationSec, s)
                                 },
-                                label = { Text("${s}ث") }
+                                label = { Text(if (useEn) "${s}s" else "${s}ث") }
                             )
                         }
                     }
@@ -737,27 +778,27 @@ fun TimerScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("محوّل وحدات الرماية", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("محوّل وحدات الرماية", "Archery Unit Converter"), style = MaterialTheme.typography.titleMedium)
 
                     ConverterRow(
-                        label = "قوة السحب (lbs)",
+                        label = tr("قوة السحب (lbs)", "Draw Weight (lbs)"),
                         value = lbsInput,
                         onValueChange = { lbsInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        resultLabel = "كيلوغرام (kg)",
+                        resultLabel = tr("كيلوغرام (kg)", "Kilograms (kg)"),
                         resultValue = "%.2f".format((lbsInput.toDoubleOrNull() ?: 0.0) * 0.453592)
                     )
                     ConverterRow(
-                        label = "المسافة (متر)",
+                        label = tr("المسافة (متر)", "Distance (m)"),
                         value = metersInput,
                         onValueChange = { metersInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        resultLabel = "ياردة (yd)",
+                        resultLabel = tr("ياردة (yd)", "Yards (yd)"),
                         resultValue = "%.1f".format((metersInput.toDoubleOrNull() ?: 0.0) * 1.09361)
                     )
                     ConverterRow(
-                        label = "طول السحب (إنش)",
+                        label = tr("طول السحب (إنش)", "Draw Length (in)"),
                         value = inchesInput,
                         onValueChange = { inchesInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        resultLabel = "سنتيمتر (cm)",
+                        resultLabel = tr("سنتيمتر (cm)", "Centimeters (cm)"),
                         resultValue = "%.1f".format((inchesInput.toDoubleOrNull() ?: 0.0) * 2.54)
                     )
                 }
@@ -776,6 +817,8 @@ private fun CaptainCueEditorCard(
     onDelete: () -> Unit,
     onTestSpeak: () -> Unit
 ) {
+    val useEn = !LocalAppLanguage.current.isRtl
+    val presetsList = if (useEn) CaptainVoiceSpeaker.quickPhrasePresetsEn else CaptainVoiceSpeaker.quickPhrasePresets
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -803,30 +846,30 @@ private fun CaptainCueEditorCard(
                     )
                 }
                 Text(
-                    text = "بعد ${formatDurationAr(cue.afterSec)}",
+                    text = tr("بعد ${formatDuration(cue.afterSec, false)}", "After ${formatDuration(cue.afterSec, true)}"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onTestSpeak) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = "تجربة الكلام", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = tr("تجربة الكلام", "Test voice"), tint = MaterialTheme.colorScheme.primary)
                 }
                 Switch(
                     checked = cue.enabled,
                     onCheckedChange = { onUpdate(cue.copy(enabled = it)) }
                 )
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "حذف التنبيه", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Rounded.Delete, contentDescription = tr("حذف التنبيه", "Delete cue"), tint = MaterialTheme.colorScheme.error)
                 }
             }
 
             if (cue.enabled) {
                 CoachTimeStepper(
-                    label = "الوقت بعد البداية",
+                    label = tr("الوقت بعد البداية", "Time after start"),
                     seconds = cue.afterSec,
                     step = 10,
                     min = 5,
                     max = maxSec,
-                    displayFormatter = ::formatDurationAr,
+                    displayFormatter = { formatDuration(it, useEn) },
                     onValueChange = { onUpdate(cue.copy(afterSec = it)) }
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -841,13 +884,13 @@ private fun CaptainCueEditorCard(
                 OutlinedTextField(
                     value = cue.message,
                     onValueChange = { onUpdate(cue.copy(message = it.take(120))) },
-                    label = { Text("كلام الكابتن لهذا التنبيه") },
-                    placeholder = { Text(CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec)) },
+                    label = { Text(tr("كلام الكابتن لهذا التنبيه", "Captain phrase for this cue")) },
+                    placeholder = { Text(CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec, useEnglish = useEn)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
+                    items(presetsList) { preset ->
                         FilterChip(
                             selected = cue.message.trim() == preset,
                             onClick = { onUpdate(cue.copy(message = preset)) },
@@ -910,7 +953,7 @@ private fun CoachTimeStepper(
                 onClick = { onValueChange((seconds - step).coerceAtLeast(min)) },
                 enabled = seconds > min
             ) {
-                Icon(Icons.Rounded.Remove, contentDescription = "إنقاص")
+                Icon(Icons.Rounded.Remove, contentDescription = tr("إنقاص", "Decrease"))
             }
             Text(
                 text = displayFormatter(seconds),
@@ -923,19 +966,27 @@ private fun CoachTimeStepper(
                 onClick = { onValueChange((seconds + step).coerceAtMost(max)) },
                 enabled = seconds < max
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "زيادة")
+                Icon(Icons.Rounded.Add, contentDescription = tr("زيادة", "Increase"))
             }
         }
     }
 }
 
-private fun formatDurationAr(seconds: Int): String {
+private fun formatDuration(seconds: Int, useEnglish: Boolean): String {
     val mins = seconds / 60
     val rem = seconds % 60
-    return when {
-        mins == 0 -> "${rem}ث"
-        rem == 0 -> "$mins د"
-        else -> "%d:%02d د".format(mins, rem)
+    return if (useEnglish) {
+        when {
+            mins == 0 -> "${rem}s"
+            rem == 0 -> "${mins}m"
+            else -> "%d:%02dm".format(mins, rem)
+        }
+    } else {
+        when {
+            mins == 0 -> "${rem}ث"
+            rem == 0 -> "$mins د"
+            else -> "%d:%02d د".format(mins, rem)
+        }
     }
 }
 

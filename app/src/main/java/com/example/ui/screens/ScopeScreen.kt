@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,8 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -72,8 +77,10 @@ import com.example.data.UiState
 import com.example.data.tr
 import com.example.ui.theme.ArcheryGold
 import com.example.ui.theme.LightHeroCard
+import com.example.util.ScopeArrowOverlay
 import com.example.util.ScopeMediaHelper
 import com.example.util.ScopeTargetAnalyzer
+import com.example.util.ScopeTargetOverlay
 import com.example.util.UnconfiguredScopeTargetAnalyzer
 import kotlinx.coroutines.launch
 
@@ -101,11 +108,15 @@ fun ScopeScreen(
         mutableStateOf<Int?>(activeSession?.arrowsPerEnd ?: 6)
     }
     var detectedFaceLabel by remember { mutableStateOf<TargetFaceType?>(null) }
+    var detectedTargetOverlays by remember { mutableStateOf<List<ScopeTargetOverlay>>(emptyList()) }
+    var detectedArrowOverlays by remember { mutableStateOf<List<ScopeArrowOverlay>>(emptyList()) }
     var analysisState by remember { mutableStateOf<UiState<String>?>(null) }
 
     fun processPhotoImmediately(uri: Uri) {
         capturedUri = uri
         detectedFaceLabel = null
+        detectedTargetOverlays = emptyList()
+        detectedArrowOverlays = emptyList()
         analysisState = UiState.Loading
         scope.launch {
             previewBitmap = ScopeMediaHelper.loadPhotoBitmap(context, uri, maxDimension = 1280)
@@ -116,6 +127,8 @@ fun ScopeScreen(
             )
             result.onSuccess { detected ->
                 detectedFaceLabel = detected.targetFace
+                detectedTargetOverlays = detected.targetOverlays
+                detectedArrowOverlays = detected.arrowOverlays
                 if (detected.arrows.isEmpty()) {
                     val emptyMsg = if (language.isRtl) {
                         detected.summaryNote.ifBlank { "لم يتم العثور على أسهم واضحة في الصورة. صوّر الهدف بشكل أقرب وأوضح." }
@@ -398,6 +411,37 @@ fun ScopeScreen(
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                if (detectedTargetOverlays.isNotEmpty() && analysisState !is UiState.Loading) {
+                                    ScopeCalibrationOverlay(
+                                        bitmapWidth = bmp.width,
+                                        bitmapHeight = bmp.height,
+                                        targetOverlays = detectedTargetOverlays,
+                                        arrowOverlays = detectedArrowOverlays,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xCC0F172A),
+                                        border = BorderStroke(1.dp, ArcheryGold.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (detectedArrowOverlays.isEmpty()) {
+                                                tr("تمت المعايرة • 0 أسهم", "Calibrated • 0 hits")
+                                            } else {
+                                                tr(
+                                                    "تمت المعايرة • ${detectedArrowOverlays.size} أسهم",
+                                                    "Calibrated • ${detectedArrowOverlays.size} hits"
+                                                )
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = ArcheryGold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                                 if (analysisState is UiState.Loading) {
                                     Box(
                                         modifier = Modifier
@@ -521,6 +565,122 @@ fun ScopeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScopeCalibrationOverlay(
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    targetOverlays: List<ScopeTargetOverlay>,
+    arrowOverlays: List<ScopeArrowOverlay>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (bitmapWidth <= 0 || bitmapHeight <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+
+        // Compute the exact drawn rectangle for ContentScale.Fit
+        val imgAspect = bitmapWidth.toFloat() / bitmapHeight.toFloat()
+        val boxAspect = size.width / size.height
+        val drawWidth: Float
+        val drawHeight: Float
+        val offsetX: Float
+        val offsetY: Float
+
+        if (imgAspect > boxAspect) {
+            drawWidth = size.width
+            drawHeight = size.width / imgAspect
+            offsetX = 0f
+            offsetY = (size.height - drawHeight) / 2f
+        } else {
+            drawHeight = size.height
+            drawWidth = size.height * imgAspect
+            offsetX = (size.width - drawWidth) / 2f
+            offsetY = 0f
+        }
+
+        val ringFractions = listOf(1.0f, 0.8f, 0.6f, 0.4f, 0.2f)
+        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+        val outerHalo = Stroke(width = 3.5.dp.toPx())
+        val outerStroke = Stroke(width = 1.8.dp.toPx(), pathEffect = dashEffect)
+        val guideStroke = Stroke(width = 1.1.dp.toPx())
+
+        targetOverlays.forEach { t ->
+            val cx = offsetX + t.cxNorm * drawWidth
+            val cy = offsetY + t.cyNorm * drawHeight
+            val rx = t.rxNorm * drawWidth
+            val ry = t.ryNorm * drawHeight
+
+            // Outer calibrated perimeter with dark contrast halo
+            val outerTL = Offset(cx - rx, cy - ry)
+            val outerSz = Size(rx * 2f, ry * 2f)
+            drawOval(color = Color(0x990F172A), topLeft = outerTL, size = outerSz, style = outerHalo)
+            drawOval(color = ArcheryGold, topLeft = outerTL, size = outerSz, style = outerStroke)
+
+            // Inner ring calibration guides
+            ringFractions.drop(1).forEach { frac ->
+                val gx = rx * frac
+                val gy = ry * frac
+                val ringColor = when {
+                    t.isInnerFace && frac <= 0.4f -> ArcheryGold.copy(alpha = 0.72f)
+                    !t.isInnerFace && frac <= 0.2f -> ArcheryGold.copy(alpha = 0.78f)
+                    else -> Color(0xB338BDF8)
+                }
+                drawOval(
+                    color = ringColor,
+                    topLeft = Offset(cx - gx, cy - gy),
+                    size = Size(gx * 2f, gy * 2f),
+                    style = guideStroke
+                )
+            }
+
+            // Center calibration crosshair
+            val crossX = rx * 0.14f
+            val crossY = ry * 0.14f
+            drawLine(
+                color = Color(0xCC0F172A),
+                start = Offset(cx - crossX, cy),
+                end = Offset(cx + crossX, cy),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xCC0F172A),
+                start = Offset(cx, cy - crossY),
+                end = Offset(cx, cy + crossY),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(cx - crossX, cy),
+                end = Offset(cx + crossX, cy),
+                strokeWidth = 1.4.dp.toPx()
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(cx, cy - crossY),
+                end = Offset(cx, cy + crossY),
+                strokeWidth = 1.4.dp.toPx()
+            )
+        }
+
+        // Detected arrow hit markers
+        arrowOverlays.forEach { arrow ->
+            val target = targetOverlays.getOrNull(arrow.targetIndex) ?: targetOverlays.firstOrNull() ?: return@forEach
+            val hx = offsetX + (target.cxNorm + arrow.normX * target.rxNorm) * drawWidth
+            val hy = offsetY + (target.cyNorm + arrow.normY * target.ryNorm) * drawHeight
+            val center = Offset(hx, hy)
+
+            val markerColor = when (arrow.token) {
+                "X", "10", "9" -> ArcheryGold
+                "8", "7" -> Color(0xFFEF4444)
+                "6", "5" -> Color(0xFF38BDF8)
+                else -> Color.White
+            }
+
+            drawCircle(color = Color(0xDD0F172A), radius = 7.dp.toPx(), center = center)
+            drawCircle(color = markerColor, radius = 5.dp.toPx(), center = center)
+            drawCircle(color = Color(0xFF0F172A), radius = 2.dp.toPx(), center = center)
         }
     }
 }

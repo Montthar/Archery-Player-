@@ -52,6 +52,7 @@ import com.example.data.ArcheryRound
 import com.example.data.PlayerProfile
 import com.example.data.TargetFaceType
 import com.example.data.UiState
+import com.example.data.tr
 import com.example.ui.components.ArcheryTargetCanvas
 import com.example.ui.components.PdfReportRequest
 import com.example.ui.components.PdfReportSheet
@@ -108,10 +109,13 @@ fun StatsScreen(
                         modifier = Modifier.size(64.dp)
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text("الإحصائيات بانتظار أول جولة", style = MaterialTheme.typography.titleLarge)
+                    Text(tr("الإحصائيات بانتظار أول جولة", "Stats Are Waiting for Your First Round"), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "بعد حفظ جولاتك ستظهر لك الرسوم البيانية لتطور معدلك وتوزيع الحلقات وخريطة تجميع السهام.",
+                        tr(
+                            "بعد حفظ جولاتك ستظهر لك الرسوم البيانية لتطور معدلك وتوزيع الحلقات وخريطة تجميع السهام.",
+                            "Save rounds to unlock your score trend chart, ring distribution, and arrow grouping map."
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -139,26 +143,26 @@ fun StatsScreen(
                             FilterChip(
                                 selected = filterByPlayerOnly,
                                 onClick = { filterByPlayerOnly = true },
-                                label = { Text("اللاعب: ${selectedPlayer.name}") }
+                                label = { Text(tr("اللاعب: ${selectedPlayer.name}", "Player: ${selectedPlayer.name}")) }
                             )
                             FilterChip(
                                 selected = !filterByPlayerOnly,
                                 onClick = { filterByPlayerOnly = false },
-                                label = { Text("كل اللاعبين") }
+                                label = { Text(tr("كل اللاعبين", "All Players")) }
                             )
                         }
                     }
                 }
                 item {
+                    val reportTitle = if (filterByPlayerOnly && selectedPlayer != null) {
+                        tr("تقرير إحصائيات ${selectedPlayer.name}", "Stats Report - ${selectedPlayer.name}")
+                    } else {
+                        tr("تقرير الإحصائيات العام", "Overall Stats Report")
+                    }
                     Button(
                         onClick = {
-                            val title = if (filterByPlayerOnly && selectedPlayer != null) {
-                                "تقرير إحصائيات ${selectedPlayer.name}"
-                            } else {
-                                "تقرير الإحصائيات العام"
-                            }
                             pdfRequest = PdfReportRequest.SummaryReport(
-                                title = title,
+                                title = reportTitle,
                                 playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
                                 rounds = filteredRounds,
                                 players = allPlayers
@@ -191,15 +195,15 @@ fun StatsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("أعلى مجموع", "${stats.bestTotalScore}", Icons.Rounded.EmojiEvents, ArcheryGold, Modifier.weight(1f))
-                            StatTile("أعلى معدل", "%.2f".format(stats.bestAverageArrow), Icons.Rounded.TrendingUp, ArcheryEmerald, Modifier.weight(1f))
+                            StatTile(tr("أعلى مجموع", "Best Total"), "${stats.bestTotalScore}", Icons.Rounded.EmojiEvents, ArcheryGold, Modifier.weight(1f))
+                            StatTile(tr("أعلى معدل", "Best Avg"), "%.2f".format(stats.bestAverageArrow), Icons.Rounded.TrendingUp, ArcheryEmerald, Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("إجمالي السهام", "${stats.totalArrows}", Icons.Rounded.GpsFixed, ArcheryCobalt, Modifier.weight(1f))
-                            StatTile("إجمالي الإرسالات", "${stats.totalEnds}", Icons.Rounded.Layers, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                            StatTile(tr("إجمالي السهام", "Total Arrows"), "${stats.totalArrows}", Icons.Rounded.GpsFixed, ArcheryCobalt, Modifier.weight(1f))
+                            StatTile(tr("إجمالي الإرسالات", "Total Ends"), "${stats.totalEnds}", Icons.Rounded.Layers, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("معدل عام", "%.2f".format(stats.overallAverageArrow), Icons.Rounded.Assessment, ArcheryCobalt, Modifier.weight(1f))
+                            StatTile(tr("معدل عام", "Overall Avg"), "%.2f".format(stats.overallAverageArrow), Icons.Rounded.Assessment, ArcheryCobalt, Modifier.weight(1f))
                             StatTile("X / 10+", "${stats.totalXs} / ${stats.totalTensAndXs}", Icons.Rounded.Star, ArcheryGold, Modifier.weight(1f))
                         }
                     }
@@ -215,7 +219,7 @@ fun StatsScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("تطور معدل السهم (آخر 10 جولات)", style = MaterialTheme.typography.titleMedium)
+                            Text(tr("تطور معدل السهم (آخر 10 جولات)", "Arrow Average Trend (Last 10 Rounds)"), style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(6.dp))
                             ScoreProgressionLineChart(points = stats.recentAverages)
                         }
@@ -232,7 +236,7 @@ fun StatsScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("توزيع الحلقات", style = MaterialTheme.typography.titleMedium)
+                            Text(tr("توزيع الحلقات", "Ring Distribution"), style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(12.dp))
                             RingDistributionBars(ringCounts = stats.ringCounts)
                         }
@@ -256,12 +260,12 @@ fun StatsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "خريطة تجميع السهام (${stats.allTargetHits.size} ضربة)",
+                                    text = tr("خريطة تجميع السهام (${stats.allTargetHits.size} ضربة)", "Arrow Grouping Map (${stats.allTargetHits.size} shots)"),
                                     style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    text = "الدائرة الزرقاء تمثل مركز التجميع المتوسط لرمايتك",
+                                    text = tr("الدائرة الزرقاء تمثل مركز التجميع المتوسط لرمايتك", "Blue marker indicates your mean group center"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth()

@@ -29,11 +29,16 @@ import kotlin.random.Random
 object WhistleSoundPlayer {
     private const val SAMPLE_RATE = 44100
 
-    enum class WhistleType(val labelAr: String, val descAr: String) {
-        PEA_WHISTLE("معدنية", "صافرة تقليدية بكرة داخلية"),
-        PEALESS_PRO("بطولات حادة", "صافرة بدون كرة عالية النقاء"),
-        BRASS_HORN("عميقة (بوق)", "نغمة رياضية قوية للهواء الطلق"),
-        MUTED("صامت", "منع صوت الصفارة بالكامل");
+    enum class WhistleType(
+        val labelAr: String,
+        val descAr: String,
+        val labelEn: String,
+        val descEn: String
+    ) {
+        PEA_WHISTLE("معدنية", "صافرة تقليدية بكرة داخلية", "Pea Whistle", "Classic cork-pea metallic whistle"),
+        PEALESS_PRO("بطولات حادة", "صافرة بدون كرة عالية النقاء", "Pealess Pro", "Crisp dual-chamber tournament whistle"),
+        BRASS_HORN("عميقة (بوق)", "نغمة رياضية قوية للهواء الطلق", "Brass Horn", "Deep resonant outdoor air-horn tone"),
+        MUTED("صامت", "منع صوت الصفارة بالكامل", "Muted", "Silences all whistle sounds");
 
         companion object {
             fun safeFrom(name: String?): WhistleType =

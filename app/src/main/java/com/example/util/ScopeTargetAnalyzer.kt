@@ -13,10 +13,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+data class ScopeTargetOverlay(
+    val cxNorm: Float,
+    val cyNorm: Float,
+    val rxNorm: Float,
+    val ryNorm: Float,
+    val isInnerFace: Boolean
+)
+
+data class ScopeArrowOverlay(
+    val token: String,
+    val normX: Float,
+    val normY: Float,
+    val targetIndex: Int = 0
+)
+
 data class ScopeDetectedEnd(
     val arrows: List<ArrowShot>,
     val targetFace: TargetFaceType,
-    val summaryNote: String = ""
+    val summaryNote: String = "",
+    val targetOverlays: List<ScopeTargetOverlay> = emptyList(),
+    val arrowOverlays: List<ScopeArrowOverlay> = emptyList()
 )
 
 interface ScopeTargetAnalyzer {

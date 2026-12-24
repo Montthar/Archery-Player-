@@ -22,12 +22,18 @@ val LocalAppLanguage = androidx.compose.runtime.compositionLocalOf { AppLanguage
 fun tr(ar: String, en: String): String =
     if (LocalAppLanguage.current == AppLanguage.ENGLISH) en else ar
 
-enum class RoundType(val labelAr: String, val shortAr: String) {
-    INDOOR_18M("داخلي 18م", "18م"),
-    OUTDOOR_70M("خارجي 70م", "70م"),
-    OUTDOOR_50M("كومباوند 50م", "50م"),
-    TRAINING("تدريب حر", "تدريب"),
-    CUSTOM("جولة مخصصة", "مخصص");
+enum class RoundType(val labelAr: String, val shortAr: String, val labelEn: String, val shortEn: String) {
+    INDOOR_18M("داخلي 18م", "18م", "Indoor 18m", "18m"),
+    OUTDOOR_70M("خارجي 70م", "70م", "Outdoor 70m", "70m"),
+    OUTDOOR_50M("كومباوند 50م", "50م", "Compound 50m", "50m"),
+    TRAINING("تدريب حر", "تدريب", "Free Practice", "Practice"),
+    CUSTOM("جولة مخصصة", "مخصص", "Custom Round", "Custom");
+
+    @androidx.compose.runtime.Composable
+    fun label(): String = tr(labelAr, labelEn)
+
+    @androidx.compose.runtime.Composable
+    fun shortLabel(): String = tr(shortAr, shortEn)
 
     companion object {
         fun safeFrom(raw: String?): RoundType =
@@ -40,17 +46,23 @@ enum class TargetFaceType(val labelAr: String, val labelEn: String) {
     INNER_5_RING("وجه مصغر (6-10)", "Inner 5-Ring (6-10)"),
     THREE_SPOT("ثلاثي (Vegas 3-Spot)", "Vegas 3-Spot");
 
+    @androidx.compose.runtime.Composable
+    fun label(): String = tr(labelAr, labelEn)
+
     companion object {
         fun safeFrom(raw: String?): TargetFaceType =
             entries.firstOrNull { it.name == raw } ?: FULL_10_RING
     }
 }
 
-enum class WeatherCondition(val labelAr: String) {
-    INDOOR("صالة مغلقة"),
-    CALM("هادئ"),
-    LIGHT_WIND("رياح خفيفة"),
-    STRONG_WIND("رياح قوية");
+enum class WeatherCondition(val labelAr: String, val labelEn: String) {
+    INDOOR("صالة مغلقة", "Indoor"),
+    CALM("هادئ", "Calm"),
+    LIGHT_WIND("رياح خفيفة", "Light Wind"),
+    STRONG_WIND("رياح قوية", "Strong Wind");
+
+    @androidx.compose.runtime.Composable
+    fun label(): String = tr(labelAr, labelEn)
 
     companion object {
         fun safeFrom(raw: String?): WeatherCondition =
@@ -58,11 +70,14 @@ enum class WeatherCondition(val labelAr: String) {
     }
 }
 
-enum class BowType(val labelAr: String) {
-    RECURVE("ريكيرف (Recurve)"),
-    COMPOUND("كومباوند (Compound)"),
-    BAREBOW("بيربو (Barebow)"),
-    TRADITIONAL("تقليدي (Traditional)");
+enum class BowType(val labelAr: String, val labelEn: String) {
+    RECURVE("ريكيرف (Recurve)", "Recurve"),
+    COMPOUND("كومباوند (Compound)", "Compound"),
+    BAREBOW("بيربو (Barebow)", "Barebow"),
+    TRADITIONAL("تقليدي (Traditional)", "Traditional");
+
+    @androidx.compose.runtime.Composable
+    fun label(): String = tr(labelAr, labelEn)
 
     companion object {
         fun safeFrom(raw: String?): BowType =
@@ -233,7 +248,9 @@ data class RoundTemplate(
     val targetFace: TargetFaceType,
     val arrowsPerEnd: Int,
     val totalEnds: Int,
-    val weather: WeatherCondition
+    val weather: WeatherCondition,
+    val titleEn: String = title,
+    val subtitleEn: String = subtitle
 )
 
 val defaultRoundTemplates = listOf(
@@ -245,7 +262,9 @@ val defaultRoundTemplates = listOf(
         targetFace = TargetFaceType.FULL_10_RING,
         arrowsPerEnd = 3,
         totalEnds = 20,
-        weather = WeatherCondition.INDOOR
+        weather = WeatherCondition.INDOOR,
+        titleEn = "WA 18m Indoor",
+        subtitleEn = "60 arrows • 20 ends × 3"
     ),
     RoundTemplate(
         title = "WA 70م خارجي",
@@ -255,7 +274,9 @@ val defaultRoundTemplates = listOf(
         targetFace = TargetFaceType.FULL_10_RING,
         arrowsPerEnd = 6,
         totalEnds = 12,
-        weather = WeatherCondition.CALM
+        weather = WeatherCondition.CALM,
+        titleEn = "WA 70m Outdoor",
+        subtitleEn = "72 arrows • 12 ends × 6"
     ),
     RoundTemplate(
         title = "WA 50م كومباوند",
@@ -265,7 +286,9 @@ val defaultRoundTemplates = listOf(
         targetFace = TargetFaceType.INNER_5_RING,
         arrowsPerEnd = 6,
         totalEnds = 12,
-        weather = WeatherCondition.CALM
+        weather = WeatherCondition.CALM,
+        titleEn = "WA 50m Compound",
+        subtitleEn = "72 arrows • 12 ends × 6"
     ),
     RoundTemplate(
         title = "تدريب 30م سريع",
@@ -275,7 +298,9 @@ val defaultRoundTemplates = listOf(
         targetFace = TargetFaceType.FULL_10_RING,
         arrowsPerEnd = 6,
         totalEnds = 6,
-        weather = WeatherCondition.CALM
+        weather = WeatherCondition.CALM,
+        titleEn = "Quick 30m Practice",
+        subtitleEn = "36 arrows • 6 ends × 6"
     )
 )
 

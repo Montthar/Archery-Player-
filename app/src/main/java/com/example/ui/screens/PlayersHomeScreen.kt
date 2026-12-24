@@ -87,8 +87,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ArcheryRound
 import com.example.data.BowType
+import com.example.data.LocalAppLanguage
 import com.example.data.PlayerProfile
 import com.example.data.UiState
+import com.example.data.tr
 import com.example.ui.components.PdfReportRequest
 import com.example.ui.components.PdfReportSheet
 import com.example.ui.theme.ArcheryCobalt
@@ -194,12 +196,15 @@ fun PlayersHomeScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "اختر اللاعب وابدأ الرماية",
+                                        text = tr("اختر اللاعب وابدأ الرماية", "Pick a Player & Shoot"),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = Color.White
                                     )
                                     Text(
-                                        text = "ثبّت اللاعبين، أضف صورهم ووصفهم، وشارك كل الإرسالات",
+                                        text = tr(
+                                            "ثبّت اللاعبين، أضف صورهم ووصفهم، وشارك كل الإرسالات",
+                                            "Pin players, add photos & notes, and share every end"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -224,9 +229,9 @@ fun PlayersHomeScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                HomeSummaryPill("اللاعبون", "${players.size}", ArcheryGold, Modifier.weight(1f))
-                                HomeSummaryPill("الإرسالات", "$totalEnds", Color(0xFF38BDF8), Modifier.weight(1f))
-                                HomeSummaryPill("السهام", "$totalArrows", Color(0xFF4ADE80), Modifier.weight(1f))
+                                HomeSummaryPill(tr("اللاعبون", "Players"), "${players.size}", ArcheryGold, Modifier.weight(1f))
+                                HomeSummaryPill(tr("الإرسالات", "Ends"), "$totalEnds", Color(0xFF38BDF8), Modifier.weight(1f))
+                                HomeSummaryPill(tr("السهام", "Arrows"), "$totalArrows", Color(0xFF4ADE80), Modifier.weight(1f))
                             }
 
                             Button(
@@ -247,16 +252,20 @@ fun PlayersHomeScreen(
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "إضافة لاعب جديد",
+                                    text = tr("إضافة لاعب جديد", "Add New Player"),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
 
                             if (allRounds.isNotEmpty()) {
+                                val allReportTitle = tr(
+                                    "تقرير الإرسالات الكامل (جميع اللاعبين)",
+                                    "Full Ends Report (All Players)"
+                                )
                                 OutlinedButton(
                                     onClick = {
                                         pdfRequest = PdfReportRequest.SummaryReport(
-                                            title = "تقرير الإرسالات الكامل (جميع اللاعبين)",
+                                            title = allReportTitle,
                                             playerName = "",
                                             rounds = allRounds,
                                             players = players
@@ -273,7 +282,10 @@ fun PlayersHomeScreen(
                                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = "مشاركة جميع السكورات والإرسالات (${allRounds.size})",
+                                        text = tr(
+                                            "مشاركة جميع السكورات والإرسالات (${allRounds.size})",
+                                            "Share All Scores & Ends (${allRounds.size})"
+                                        ),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -321,11 +333,14 @@ fun PlayersHomeScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "لا يوجد لاعبون بعد",
+                                        text = tr("لا يوجد لاعبون بعد", "No players yet"),
                                         style = MaterialTheme.typography.titleLarge
                                     )
                                     Text(
-                                        text = "اضغط «إضافة لاعب جديد» بالأعلى لإدخال اسم اللاعب وصورته ووصفه وبدء التسجيل.",
+                                        text = tr(
+                                            "اضغط «إضافة لاعب جديد» بالأعلى لإدخال اسم اللاعب وصورته ووصفه وبدء التسجيل.",
+                                            "Tap \"Add New Player\" above to enter player details, photo, and start scoring."
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
@@ -337,7 +352,7 @@ fun PlayersHomeScreen(
                 } else {
                     item {
                         Text(
-                            text = "قائمة اللاعبين (${players.size})",
+                            text = tr("قائمة اللاعبين (${players.size})", "Players (${players.size})"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier
@@ -353,6 +368,10 @@ fun PlayersHomeScreen(
                         }
                         val isSelected = player.id == selectedPlayerId
                         val avatarColor = avatarColors[index % avatarColors.size]
+                        val playerReportTitle = tr(
+                            "تقرير إرسالات اللاعب ${player.name}",
+                            "Ends Report for ${player.name}"
+                        )
 
                         PlayerCard(
                             player = player,
@@ -364,7 +383,7 @@ fun PlayersHomeScreen(
                             onTogglePin = { onTogglePin(player.id, !player.isPinned) },
                             onExportPdf = {
                                 pdfRequest = PdfReportRequest.SummaryReport(
-                                    title = "تقرير إرسالات اللاعب ${player.name}",
+                                    title = playerReportTitle,
                                     playerName = player.name,
                                     rounds = playerRounds,
                                     players = listOf(player)
@@ -414,8 +433,15 @@ fun PlayersHomeScreen(
     playerToDelete?.let { player ->
         AlertDialog(
             onDismissRequest = { playerToDelete = null },
-            title = { Text("حذف اللاعب؟") },
-            text = { Text("سيتم حذف ملف \"${player.name}\" وجميع الجولات والسجلات المسجلة باسمه نهائياً.") },
+            title = { Text(tr("حذف اللاعب؟", "Delete Player?")) },
+            text = {
+                Text(
+                    tr(
+                        "سيتم حذف ملف \"${player.name}\" وجميع الجولات والسجلات المسجلة باسمه نهائياً.",
+                        "\"${player.name}\" and all saved rounds for this player will be permanently deleted."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -425,12 +451,12 @@ fun PlayersHomeScreen(
                     },
                     modifier = Modifier.testTag("confirm_delete_player_button")
                 ) {
-                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                    Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { playerToDelete = null }) {
-                    Text("إلغاء")
+                    Text(tr("إلغاء", "Cancel"))
                 }
             }
         )
@@ -488,7 +514,7 @@ private fun PlayerAvatar(
     if (bitmap != null) {
         Image(
             bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = "صورة اللاعب $name",
+            contentDescription = tr("صورة اللاعب $name", "Photo of $name"),
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(sizeDp.dp)
@@ -579,7 +605,7 @@ private fun PlayerCard(
                         if (isSelected) {
                             Icon(
                                 Icons.Rounded.CheckCircle,
-                                contentDescription = "اللاعب المختار",
+                                contentDescription = tr("اللاعب المختار", "Selected player"),
                                 tint = ArcheryGold,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -590,7 +616,7 @@ private fun PlayerCard(
                                 color = ArcheryEmerald.copy(alpha = 0.16f)
                             ) {
                                 Text(
-                                    text = "جولة جارية",
+                                    text = tr("جولة جارية", "Active Round"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = ArcheryEmerald,
                                     maxLines = 1,
@@ -599,9 +625,10 @@ private fun PlayerCard(
                             }
                         }
                     }
+                    val bowLabel = BowType.safeFrom(player.bowType).label()
                     Text(
                         text = buildString {
-                            append(BowType.safeFrom(player.bowType).labelAr)
+                            append(bowLabel)
                             if (player.clubOrNote.isNotBlank()) {
                                 append(" • ")
                                 append(player.clubOrNote)
@@ -629,7 +656,11 @@ private fun PlayerCard(
                 ) {
                     Icon(
                         imageVector = if (player.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = if (player.isPinned) "إلغاء تثبيت اللاعب" else "تثبيت اللاعب بالأعلى",
+                        contentDescription = if (player.isPinned) {
+                            tr("إلغاء تثبيت اللاعب", "Unpin player")
+                        } else {
+                            tr("تثبيت اللاعب بالأعلى", "Pin player to top")
+                        },
                         tint = if (player.isPinned) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -650,11 +681,11 @@ private fun PlayerCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        PlayerStatMini("الجولات", "${rounds.size}")
-                        PlayerStatMini("الإرسال", "$totalEnds")
-                        PlayerStatMini("السهام", "$totalArrows")
-                        PlayerStatMini("أعلى", "$bestScore")
-                        PlayerStatMini("المعدل", "%.1f".format(avgArrow))
+                        PlayerStatMini(tr("الجولات", "Rounds"), "${rounds.size}")
+                        PlayerStatMini(tr("الإرسال", "Ends"), "$totalEnds")
+                        PlayerStatMini(tr("السهام", "Arrows"), "$totalArrows")
+                        PlayerStatMini(tr("أعلى", "Best"), "$bestScore")
+                        PlayerStatMini(tr("المعدل", "Avg"), "%.1f".format(avgArrow))
                     }
                 }
             }
@@ -676,9 +707,9 @@ private fun PlayerCard(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = when {
-                            hasActiveRound -> "متابعة جولة ${player.name}"
-                            isSelected -> "تسجيل ${player.name}"
-                            else -> "اختيار وتسجيل"
+                            hasActiveRound -> tr("متابعة جولة ${player.name}", "Resume ${player.name}")
+                            isSelected -> tr("تسجيل ${player.name}", "Score ${player.name}")
+                            else -> tr("اختيار وتسجيل", "Select & Score")
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -700,12 +731,12 @@ private fun PlayerCard(
                     onClick = onEdit,
                     modifier = Modifier.testTag("edit_player_settings_${player.id}")
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "إعدادات اللاعب")
+                    Icon(Icons.Rounded.Tune, contentDescription = tr("إعدادات اللاعب", "Player settings"))
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Rounded.Delete,
-                        contentDescription = "حذف اللاعب",
+                        contentDescription = tr("حذف اللاعب", "Delete player"),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -747,6 +778,7 @@ private fun PlayerSettingsDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val language = LocalAppLanguage.current
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var bowType by remember { mutableStateOf(BowType.safeFrom(initial?.bowType)) }
@@ -769,7 +801,11 @@ private fun PlayerSettingsDialog(
                 res.onSuccess { newPath ->
                     photoPath = newPath
                 }.onFailure {
-                    Toast.makeText(context, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (language.isRtl) "تعذر قراءة الصورة المختارة" else "Could not load selected photo",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -777,7 +813,12 @@ private fun PlayerSettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "إضافة لاعب جديد" else "إعدادات اللاعب") },
+        title = {
+            Text(
+                if (initial == null) tr("إضافة لاعب جديد", "Add New Player")
+                else tr("إعدادات اللاعب", "Player Settings")
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -791,7 +832,7 @@ private fun PlayerSettingsDialog(
                 ) {
                     PlayerAvatar(
                         photoPath = photoPath,
-                        name = name.ifBlank { "؟" },
+                        name = name.ifBlank { "?" },
                         avatarColor = ArcheryGold,
                         sizeDp = 64
                     )
@@ -810,7 +851,10 @@ private fun PlayerSettingsDialog(
                         ) {
                             Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (photoPath.isBlank()) "إضافة صورة" else "تغيير الصورة")
+                            Text(
+                                if (photoPath.isBlank()) tr("إضافة صورة", "Add Photo")
+                                else tr("تغيير الصورة", "Change Photo")
+                            )
                         }
                         if (photoPath.isNotBlank()) {
                             TextButton(
@@ -819,7 +863,7 @@ private fun PlayerSettingsDialog(
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("إزالة الصورة", color = MaterialTheme.colorScheme.error)
+                                Text(tr("إزالة الصورة", "Remove Photo"), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -828,8 +872,8 @@ private fun PlayerSettingsDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 60) name = it },
-                    label = { Text("اسم اللاعب") },
-                    placeholder = { Text("مثال: علي محمد") },
+                    label = { Text(tr("اسم اللاعب", "Player Name")) },
+                    placeholder = { Text(tr("مثال: علي محمد", "e.g. Ali Mohammed")) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -839,21 +883,21 @@ private fun PlayerSettingsDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { if (it.length <= 300) description = it },
-                    label = { Text("وصف اللاعب (اختياري)") },
-                    placeholder = { Text("مثال: رامي فئة الشباب • العين المهيمنة يمنى") },
+                    label = { Text(tr("وصف اللاعب (اختياري)", "Description (optional)")) },
+                    placeholder = { Text(tr("مثال: رامي فئة الشباب • العين المهيمنة يمنى", "e.g. Junior archer • Right eye dominant")) },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("player_description_input")
                 )
 
-                Text("نوع القوس", style = MaterialTheme.typography.labelLarge)
+                Text(tr("نوع القوس", "Bow Type"), style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(BowType.entries) { _, type ->
                         FilterChip(
                             selected = bowType == type,
                             onClick = { bowType = type },
-                            label = { Text(type.labelAr) }
+                            label = { Text(type.label()) }
                         )
                     }
                 }
@@ -861,7 +905,7 @@ private fun PlayerSettingsDialog(
                 OutlinedTextField(
                     value = clubOrNote,
                     onValueChange = { if (it.length <= 120) clubOrNote = it },
-                    label = { Text("النادي أو الفريق (اختياري)") },
+                    label = { Text(tr("النادي أو الفريق (اختياري)", "Club or Team (optional)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -869,19 +913,22 @@ private fun PlayerSettingsDialog(
                 OutlinedTextField(
                     value = preferredDistanceText,
                     onValueChange = { if (it.length <= 3) preferredDistanceText = it.filter(Char::isDigit) },
-                    label = { Text("المسافة المفضلة للاعب (متر)") },
+                    label = { Text(tr("المسافة المفضلة للاعب (متر)", "Preferred Distance (m)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("عدد السهام الافتراضي لكل إرسال: $preferredArrows", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    tr("عدد السهام الافتراضي لكل إرسال: $preferredArrows", "Default arrows per end: $preferredArrows"),
+                    style = MaterialTheme.typography.labelLarge
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(3, 4, 6).forEach { count ->
                         FilterChip(
                             selected = preferredArrows == count,
                             onClick = { preferredArrows = count },
-                            label = { Text("$count أسهم") }
+                            label = { Text(tr("$count أسهم", "$count arrows")) }
                         )
                     }
                 }
@@ -891,7 +938,7 @@ private fun PlayerSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("تثبيت اللاعب أعلى القائمة", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("تثبيت اللاعب أعلى القائمة", "Pin player to top"), style = MaterialTheme.typography.bodyMedium)
                     Switch(
                         checked = isPinned,
                         onCheckedChange = { isPinned = it }
@@ -917,12 +964,12 @@ private fun PlayerSettingsDialog(
                 enabled = name.trim().isNotEmpty() && !isPickingPhoto,
                 modifier = Modifier.testTag("save_player_confirm_button")
             ) {
-                Text("حفظ")
+                Text(tr("حفظ", "Save"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("إلغاء")
+                Text(tr("إلغاء", "Cancel"))
             }
         }
     )

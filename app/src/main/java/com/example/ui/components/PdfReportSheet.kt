@@ -55,8 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ArcheryRound
+import com.example.data.LocalAppLanguage
 import com.example.data.PlayerProfile
 import com.example.data.tokenToPoints
+import com.example.data.tr
 import com.example.ui.theme.ArcheryGold
 import com.example.util.PdfContentMode
 import com.example.util.PdfRoundReport
@@ -69,7 +71,7 @@ sealed interface PdfReportRequest {
     val displayTitle: String
     val subtitle: String
     val hasAnyPlayerPhoto: Boolean
-    fun toShareText(): String
+    fun toShareText(useEnglish: Boolean = false): String
 
     data class SingleRound(
         val report: PdfRoundReport
@@ -82,18 +84,32 @@ sealed interface PdfReportRequest {
             append("المجموع: ${report.totalScore}/${report.maxPossibleScore} • ${report.arrowsCount} سهم")
         }
 
-        override fun toShareText(): String = buildString {
+        override fun toShareText(useEnglish: Boolean): String = buildString {
             appendLine("Archery Player - ${report.title}")
-            if (report.playerName.isNotBlank()) appendLine("اللاعب: ${report.playerName}")
-            if (report.playerDescription.isNotBlank()) appendLine("الوصف: ${report.playerDescription}")
-            appendLine("المسافة: ${report.distanceMeters}م | ${report.weatherLabel}")
-            appendLine("المجموع: ${report.totalScore} / ${report.maxPossibleScore}")
-            appendLine("الإرسالات: ${report.endsCount} | السهام: ${report.arrowsCount} | المعدل: ${"%.2f".format(report.averageArrow)}")
-            appendLine("X: ${report.xCount} | 10+: ${report.tenPlusXCount} | M: ${report.missCount}")
-            report.ends.forEachIndexed { idx, tokens ->
-                val endSum = tokens.sumOf { tokenToPoints(it) }
-                val note = report.endNotes.getOrNull(idx).orEmpty().trim()
-                appendLine("E${idx + 1}: ${tokens.joinToString(" ")} = $endSum${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
+            if (useEnglish) {
+                if (report.playerName.isNotBlank()) appendLine("Player: ${report.playerName}")
+                if (report.playerDescription.isNotBlank()) appendLine("Info: ${report.playerDescription}")
+                appendLine("Distance: ${report.distanceMeters}m")
+                appendLine("Total: ${report.totalScore} / ${report.maxPossibleScore}")
+                appendLine("Ends: ${report.endsCount} | Arrows: ${report.arrowsCount} | Avg: ${"%.2f".format(report.averageArrow)}")
+                appendLine("X: ${report.xCount} | 10+: ${report.tenPlusXCount} | M: ${report.missCount}")
+                report.ends.forEachIndexed { idx, tokens ->
+                    val endSum = tokens.sumOf { tokenToPoints(it) }
+                    val note = report.endNotes.getOrNull(idx).orEmpty().trim()
+                    appendLine("E${idx + 1}: ${tokens.joinToString(" ")} = $endSum${if (note.isNotBlank()) " — Note: $note" else ""}")
+                }
+            } else {
+                if (report.playerName.isNotBlank()) appendLine("اللاعب: ${report.playerName}")
+                if (report.playerDescription.isNotBlank()) appendLine("الوصف: ${report.playerDescription}")
+                appendLine("المسافة: ${report.distanceMeters}م | ${report.weatherLabel}")
+                appendLine("المجموع: ${report.totalScore} / ${report.maxPossibleScore}")
+                appendLine("الإرسالات: ${report.endsCount} | السهام: ${report.arrowsCount} | المعدل: ${"%.2f".format(report.averageArrow)}")
+                appendLine("X: ${report.xCount} | 10+: ${report.tenPlusXCount} | M: ${report.missCount}")
+                report.ends.forEachIndexed { idx, tokens ->
+                    val endSum = tokens.sumOf { tokenToPoints(it) }
+                    val note = report.endNotes.getOrNull(idx).orEmpty().trim()
+                    appendLine("E${idx + 1}: ${tokens.joinToString(" ")} = $endSum${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
+                }
             }
         }.trim()
     }
@@ -114,32 +130,42 @@ sealed interface PdfReportRequest {
             append("${rounds.size} جولة • ${rounds.sumOf { it.endsCount }} إرسال • ${rounds.sumOf { it.arrowsCount }} سهم")
         }
 
-        override fun toShareText(): String = buildString {
+        override fun toShareText(useEnglish: Boolean): String = buildString {
             appendLine("Archery Player - $title")
-            if (playerName.isNotBlank()) appendLine("اللاعب: $playerName")
             val totalArrows = rounds.sumOf { it.arrowsCount }
             val totalEnds = rounds.sumOf { it.endsCount }
             val totalScore = rounds.sumOf { it.totalScore }
             val avg = if (totalArrows > 0) totalScore.toDouble() / totalArrows.toDouble() else 0.0
-            appendLine("إجمالي الجولات: ${rounds.size} | الإرسالات: $totalEnds | السهام: $totalArrows")
-            appendLine("مجموع النقاط: $totalScore | المعدل العام: ${"%.2f".format(avg)}")
+            if (useEnglish) {
+                if (playerName.isNotBlank()) appendLine("Player: $playerName")
+                appendLine("Rounds: ${rounds.size} | Ends: $totalEnds | Arrows: $totalArrows")
+                appendLine("Total Score: $totalScore | Avg: ${"%.2f".format(avg)}")
+            } else {
+                if (playerName.isNotBlank()) appendLine("اللاعب: $playerName")
+                appendLine("إجمالي الجولات: ${rounds.size} | الإرسالات: $totalEnds | السهام: $totalArrows")
+                appendLine("مجموع النقاط: $totalScore | المعدل العام: ${"%.2f".format(avg)}")
+            }
             appendLine("══════════════════")
             val playersMap = players.associateBy { it.id }
             rounds.groupBy { it.playerId.ifBlank { "__none__" } }.forEach { (pid, pRounds) ->
                 val profile = playersMap[pid]
-                val name = profile?.name ?: pRounds.firstOrNull { it.playerName.isNotBlank() }?.playerName ?: "بدون لاعب"
-                appendLine("■ اللاعب: $name")
+                val name = profile?.name ?: pRounds.firstOrNull { it.playerName.isNotBlank() }?.playerName ?: if (useEnglish) "Unassigned" else "بدون لاعب"
+                appendLine(if (useEnglish) "■ Player: $name" else "■ اللاعب: $name")
                 if (!profile?.description.isNullOrBlank()) {
-                    appendLine("  الوصف: ${profile!!.description}")
+                    appendLine(if (useEnglish) "  Info: ${profile!!.description}" else "  الوصف: ${profile!!.description}")
                 }
                 pRounds.forEach { r ->
-                    appendLine("  • ${r.title} (${r.distanceMeters}م) — المجموع: ${r.totalScore} | المعدل: ${"%.2f".format(r.averageArrow)}")
+                    appendLine(
+                        if (useEnglish) "  • ${r.title} (${r.distanceMeters}m) — Total: ${r.totalScore} | Avg: ${"%.2f".format(r.averageArrow)}"
+                        else "  • ${r.title} (${r.distanceMeters}م) — المجموع: ${r.totalScore} | المعدل: ${"%.2f".format(r.averageArrow)}"
+                    )
                     var running = 0
                     r.parsedEnds.filter { it.isNotEmpty() }.forEachIndexed { idx, tokens ->
                         val sum = tokens.sumOf { tokenToPoints(it) }
                         running += sum
                         val note = r.noteForEnd(idx).trim()
-                        appendLine("     E${idx + 1}: ${tokens.joinToString(" ")} = $sum ($running)${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
+                        val noteLbl = if (useEnglish) "Note" else "ملاحظة"
+                        appendLine("     E${idx + 1}: ${tokens.joinToString(" ")} = $sum ($running)${if (note.isNotBlank()) " — $noteLbl: $note" else ""}")
                     }
                 }
                 appendLine("————————————")
@@ -157,10 +183,38 @@ fun PdfReportSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val useEn = !LocalAppLanguage.current.isRtl
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isWorking by remember { mutableStateOf(false) }
     var includePhoto by remember(defaultIncludePhoto, request) { mutableStateOf(defaultIncludePhoto) }
     var selectedMode by remember(request) { mutableStateOf(PdfContentMode.BOTH) }
+
+    val displaySubtitle = when (request) {
+        is PdfReportRequest.SingleRound -> {
+            val r = request.report
+            buildString {
+                if (r.playerName.isNotBlank()) {
+                    append(if (useEn) "Player: ${r.playerName} • " else "اللاعب: ${r.playerName} • ")
+                }
+                append(
+                    if (useEn) "Total: ${r.totalScore}/${r.maxPossibleScore} • ${r.arrowsCount} arrows"
+                    else "المجموع: ${r.totalScore}/${r.maxPossibleScore} • ${r.arrowsCount} سهم"
+                )
+            }
+        }
+        is PdfReportRequest.SummaryReport -> buildString {
+            if (request.playerName.isNotBlank()) {
+                append(if (useEn) "Player: ${request.playerName} • " else "اللاعب: ${request.playerName} • ")
+            }
+            val rCount = request.rounds.size
+            val eCount = request.rounds.sumOf { it.endsCount }
+            val aCount = request.rounds.sumOf { it.arrowsCount }
+            append(
+                if (useEn) "$rCount rounds • $eCount ends • $aCount arrows"
+                else "$rCount جولة • $eCount إرسال • $aCount سهم"
+            )
+        }
+    }
 
     suspend fun generateTempFile(): File {
         return when (request) {
@@ -252,7 +306,7 @@ fun PdfReportSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = request.subtitle,
+                        text = displaySubtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -262,7 +316,7 @@ fun PdfReportSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Text(
-                text = "طريقة عرض السكورات داخل PDF",
+                text = tr("طريقة عرض السكورات داخل PDF", "PDF Scorecard Layout"),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
             )
 
@@ -309,12 +363,12 @@ fun PdfReportSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = mode.labelAr,
+                                    text = tr(mode.labelAr, mode.labelEn),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = mode.descAr,
+                                    text = tr(mode.descAr, mode.descEn),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -322,7 +376,7 @@ fun PdfReportSheet(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "مختار",
+                                    contentDescription = tr("مختار", "Selected"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -341,11 +395,11 @@ fun PdfReportSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "تضمين صورة اللاعب في ملف PDF",
+                            text = tr("تضمين صورة اللاعب في ملف PDF", "Include player photo in PDF"),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
-                            text = "أوقف الخيار لمشاركة التقرير بدون صور",
+                            text = tr("أوقف الخيار لمشاركة التقرير بدون صور", "Turn off to export without photos"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -409,7 +463,7 @@ fun PdfReportSheet(
                     Icon(Icons.Rounded.Share, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "إرسال ومشاركة ملف PDF",
+                        text = tr("إرسال ومشاركة ملف PDF", "Share PDF Report"),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                 }
@@ -425,7 +479,7 @@ fun PdfReportSheet(
                     Icon(Icons.Rounded.Download, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "حفظ ملف PDF على الجهاز",
+                        text = tr("حفظ ملف PDF على الجهاز", "Save PDF to Device"),
                         style = MaterialTheme.typography.titleSmall
                     )
                 }
@@ -435,9 +489,11 @@ fun PdfReportSheet(
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "Archery Player - ${request.displayTitle}")
-                            putExtra(Intent.EXTRA_TEXT, request.toShareText())
+                            putExtra(Intent.EXTRA_TEXT, request.toShareText(useEnglish = useEn))
                         }
-                        context.startActivity(Intent.createChooser(intent, "مشاركة ملخص الإرسالات"))
+                        context.startActivity(
+                            Intent.createChooser(intent, if (useEn) "Share ends summary" else "مشاركة ملخص الإرسالات")
+                        )
                         onDismiss()
                     },
                     modifier = Modifier
@@ -447,7 +503,7 @@ fun PdfReportSheet(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("مشاركة كل الإرسالات كنص")
+                    Text(tr("مشاركة كل الإرسالات كنص", "Share All Ends as Text"))
                 }
             }
         }

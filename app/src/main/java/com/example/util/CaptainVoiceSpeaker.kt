@@ -27,6 +27,9 @@ object CaptainVoiceSpeaker {
     @Volatile
     private var pendingText: String? = null
 
+    @Volatile
+    private var pendingUseEnglish: Boolean = false
+
     fun warmUp(context: Context) {
         if (tts != null || initializing) return
         ensureInitialized(context.applicationContext)
@@ -36,7 +39,8 @@ object CaptainVoiceSpeaker {
         context: Context,
         message: String,
         soundEnabled: Boolean,
-        vibrateEnabled: Boolean
+        vibrateEnabled: Boolean,
+        useEnglish: Boolean = false
     ) {
         val cleanText = message.trim()
         if (vibrateEnabled) {
@@ -47,9 +51,11 @@ object CaptainVoiceSpeaker {
         val appCtx = context.applicationContext
         val currentTts = tts
         if (currentTts != null && isReady) {
+            applyVoiceLocale(currentTts, useEnglish)
             speakInternal(currentTts, cleanText)
         } else {
             pendingText = cleanText
+            pendingUseEnglish = useEnglish
             ensureInitialized(appCtx)
         }
     }
@@ -79,8 +85,10 @@ object CaptainVoiceSpeaker {
                         configureVoice(engine)
                         isReady = true
                         val queued = pendingText
+                        val useEn = pendingUseEnglish
                         pendingText = null
                         if (!queued.isNullOrBlank()) {
+                            applyVoiceLocale(engine, useEn)
                             speakInternal(engine, queued)
                         }
                     }
@@ -103,12 +111,24 @@ object CaptainVoiceSpeaker {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            val candidates = listOf(
-                Locale.forLanguageTag("ar-IQ"),
-                Locale.forLanguageTag("ar-SA"),
-                Locale.forLanguageTag("ar-EG"),
-                Locale.forLanguageTag("ar")
-            )
+            applyVoiceLocale(engine, false)
+            engine.setSpeechRate(0.95f)
+            engine.setPitch(0.95f)
+        }
+    }
+
+    private fun applyVoiceLocale(engine: TextToSpeech, useEnglish: Boolean) {
+        runCatching {
+            val candidates = if (useEnglish) {
+                listOf(Locale.US, Locale.UK, Locale.ENGLISH)
+            } else {
+                listOf(
+                    Locale.forLanguageTag("ar-IQ"),
+                    Locale.forLanguageTag("ar-SA"),
+                    Locale.forLanguageTag("ar-EG"),
+                    Locale.forLanguageTag("ar")
+                )
+            }
             for (locale in candidates) {
                 val res = engine.isLanguageAvailable(locale)
                 if (res >= TextToSpeech.LANG_AVAILABLE) {
@@ -116,8 +136,6 @@ object CaptainVoiceSpeaker {
                     break
                 }
             }
-            engine.setSpeechRate(0.95f)
-            engine.setPitch(0.95f)
         }
     }
 
@@ -149,9 +167,19 @@ object CaptainVoiceSpeaker {
         }
     }
 
-    fun defaultSpokenMessage(afterSec: Int): String {
+    fun defaultSpokenMessage(afterSec: Int, useEnglish: Boolean = false): String {
         val mins = afterSec / 60
         val rem = afterSec % 60
+        if (useEnglish) {
+            val elapsed = when {
+                mins == 0 -> "$rem seconds"
+                mins == 1 && rem == 0 -> "one minute"
+                rem == 0 -> "$mins minutes"
+                mins == 1 -> "one minute and $rem seconds"
+                else -> "$mins minutes and $rem seconds"
+            }
+            return "$elapsed elapsed, focus and breathe"
+        }
         val elapsedPhrase = when {
             mins == 0 -> "$rem ثانية"
             mins == 1 && rem == 0 -> "دقيقة واحدة"
@@ -168,5 +196,12 @@ object CaptainVoiceSpeaker {
         "نصف الوقت، استعد",
         "تنفس وخذ وقتك",
         "أسرع، الوقت يمضي"
+    )
+
+    val quickPhrasePresetsEn: List<String> = listOf(
+        "Focus on your shot",
+        "Halfway through, get ready",
+        "Breathe and take your time",
+        "Speed up, time is running"
     )
 }

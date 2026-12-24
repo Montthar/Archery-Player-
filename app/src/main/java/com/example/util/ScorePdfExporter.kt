@@ -125,10 +125,30 @@ fun ActiveSession.toPdfReport(player: com.example.data.PlayerProfile? = null): P
     )
 }
 
-enum class PdfContentMode(val labelAr: String, val descAr: String) {
-    SCORES_ONLY("السكورات فقط", "جدول الإرسالات والمجموع التراكمي نفس التطبيق"),
-    TARGET_ONLY("على لوح الهدف فقط", "تمثيل الأسهم على وجه الهدف بدون جدول"),
-    BOTH("الكل معاً", "جدول السكورات + التمثيل على لوح الهدف")
+enum class PdfContentMode(
+    val labelAr: String,
+    val descAr: String,
+    val labelEn: String,
+    val descEn: String
+) {
+    SCORES_ONLY(
+        "السكورات فقط",
+        "جدول الإرسالات والمجموع التراكمي نفس التطبيق",
+        "Scores Only",
+        "End-by-end scorecard table with running totals"
+    ),
+    TARGET_ONLY(
+        "على لوح الهدف فقط",
+        "تمثيل الأسهم على وجه الهدف بدون جدول",
+        "Target Face Only",
+        "Visual arrow plot on target face without table"
+    ),
+    BOTH(
+        "الكل معاً",
+        "جدول السكورات + التمثيل على لوح الهدف",
+        "Both Combined",
+        "Scorecard table plus arrow plot on target face"
+    )
 }
 
 object ScorePdfExporter {

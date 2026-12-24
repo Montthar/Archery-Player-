@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ArcheryRound
+import com.example.data.LocalAppLanguage
 import com.example.data.PlayerProfile
 import com.example.data.RoundType
 import com.example.data.TargetFaceType
@@ -70,6 +71,7 @@ import com.example.data.UiState
 import com.example.data.WeatherCondition
 import com.example.data.parseHitTriple
 import com.example.data.tokenToPoints
+import com.example.data.tr
 import com.example.ui.components.ArcheryTargetCanvas
 import com.example.ui.components.PdfReportRequest
 import com.example.ui.components.PdfReportSheet
@@ -149,12 +151,12 @@ fun HistoryScreen(
                             FilterChip(
                                 selected = filterByPlayerOnly,
                                 onClick = { filterByPlayerOnly = true },
-                                label = { Text("اللاعب: ${selectedPlayer.name}") }
+                                label = { Text(tr("اللاعب: ${selectedPlayer.name}", "Player: ${selectedPlayer.name}")) }
                             )
                             FilterChip(
                                 selected = !filterByPlayerOnly,
                                 onClick = { filterByPlayerOnly = false },
-                                label = { Text("كل اللاعبين (${allRounds.size})") }
+                                label = { Text(tr("كل اللاعبين (${allRounds.size})", "All Players (${allRounds.size})")) }
                             )
                         }
                     }
@@ -171,14 +173,14 @@ fun HistoryScreen(
                             FilterChip(
                                 selected = selectedFilter == null,
                                 onClick = { selectedFilter = null },
-                                label = { Text("الكل (${filtered.size})") }
+                                label = { Text(tr("الكل (${filtered.size})", "All (${filtered.size})")) }
                             )
                         }
                         items(RoundType.entries) { type ->
                             FilterChip(
                                 selected = selectedFilter == type,
                                 onClick = { selectedFilter = type },
-                                label = { Text(type.shortAr) }
+                                label = { Text(type.shortLabel()) }
                             )
                         }
                     }
@@ -186,13 +188,13 @@ fun HistoryScreen(
 
                 if (filtered.isNotEmpty()) {
                     item {
+                        val reportTitle = if (filterByPlayerOnly && selectedPlayer != null) {
+                            tr("تقرير سجل ${selectedPlayer.name}", "History Report - ${selectedPlayer.name}")
+                        } else {
+                            tr("تقرير سجل الجولات", "Rounds History Report")
+                        }
                         Button(
                             onClick = {
-                                val reportTitle = if (filterByPlayerOnly && selectedPlayer != null) {
-                                    "تقرير سجل ${selectedPlayer.name}"
-                                } else {
-                                    "تقرير سجل الجولات"
-                                }
                                 pdfRequest = PdfReportRequest.SummaryReport(
                                     title = reportTitle,
                                     playerName = if (filterByPlayerOnly) selectedPlayer?.name.orEmpty() else "",
@@ -241,12 +243,15 @@ fun HistoryScreen(
                                 modifier = Modifier.size(56.dp)
                             )
                             Text(
-                                text = "لا توجد جولات محفوظة بعد",
+                                text = tr("لا توجد جولات محفوظة بعد", "No saved rounds yet"),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "سجّل جولتك الأولى من تبويب التسجيل لتظهر هنا مع كامل تفاصيل الإرسالات والسهام.",
+                                text = tr(
+                                    "سجّل جولتك الأولى من تبويب التسجيل لتظهر هنا مع كامل تفاصيل الإرسالات والسهام.",
+                                    "Record your first round from the Score tab to view all ends and details here."
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -318,8 +323,15 @@ fun HistoryScreen(
     roundToDelete?.let { round ->
         AlertDialog(
             onDismissRequest = { roundToDelete = null },
-            title = { Text("حذف الجولة؟") },
-            text = { Text("هل تريد حذف جولة \"${round.title}\" نهائياً من سجلك؟") },
+            title = { Text(tr("حذف الجولة؟", "Delete Round?")) },
+            text = {
+                Text(
+                    tr(
+                        "هل تريد حذف جولة \"${round.title}\" نهائياً من سجلك؟",
+                        "Permanently delete \"${round.title}\" from your history?"
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -328,12 +340,12 @@ fun HistoryScreen(
                     },
                     modifier = Modifier.testTag("confirm_delete_round_button")
                 ) {
-                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                    Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { roundToDelete = null }) {
-                    Text("إلغاء")
+                    Text(tr("إلغاء", "Cancel"))
                 }
             }
         )
@@ -347,8 +359,9 @@ private fun HistoryRoundCard(
     onExportPdfClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val dateText = remember(round.createdAtMillis) {
-        if (round.createdAtMillis <= 0L) "الآن"
+    val nowLabel = tr("الآن", "Now")
+    val dateText = remember(round.createdAtMillis, nowLabel) {
+        if (round.createdAtMillis <= 0L) nowLabel
         else SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.getDefault()).format(java.util.Date(round.createdAtMillis))
     }
     val maxScore = (round.arrowsPerEnd * round.totalEnds * 10L).coerceAtLeast(10L)
@@ -402,18 +415,24 @@ private fun HistoryRoundCard(
                 )
                 if (round.playerName.isNotBlank()) {
                     Text(
-                        text = "اللاعب: ${round.playerName}",
+                        text = tr("اللاعب: ${round.playerName}", "Player: ${round.playerName}"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
                 Text(
-                    text = "${round.distanceMeters}م • ${round.endsCount} إرسال • ${round.arrowsCount} سهم",
+                    text = tr(
+                        "${round.distanceMeters}م • ${round.endsCount} إرسال • ${round.arrowsCount} سهم",
+                        "${round.distanceMeters}m • ${round.endsCount} ends • ${round.arrowsCount} arrows"
+                    ),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "معدل: %.2f • X: ${round.xCount} • 10+: ${round.tenCount}".format(round.averageArrow),
+                    text = tr(
+                        "معدل: %.2f • X: ${round.xCount} • 10+: ${round.tenCount}".format(round.averageArrow),
+                        "Avg: %.2f • X: ${round.xCount} • 10+: ${round.tenCount}".format(round.averageArrow)
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -438,7 +457,7 @@ private fun HistoryRoundCard(
                 IconButton(onClick = onDeleteClick) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "حذف الجولة",
+                        contentDescription = tr("حذف الجولة", "Delete round"),
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                     )
                 }
@@ -459,6 +478,7 @@ private fun RoundDetailBottomSheet(
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
+    val language = LocalAppLanguage.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var notes by remember(round.id) { mutableStateOf(round.notes) }
     var weather by remember(round.id) { mutableStateOf(WeatherCondition.safeFrom(round.weather)) }
@@ -490,35 +510,48 @@ private fun RoundDetailBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(round.title, style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "${round.distanceMeters}م • ${round.bowName.ifBlank { "بدون قوس محدد" }}",
+                        tr(
+                            "${round.distanceMeters}م • ${round.bowName.ifBlank { "بدون قوس محدد" }}",
+                            "${round.distanceMeters}m • ${round.bowName.ifBlank { "No bow selected" }}"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(
                     onClick = {
+                        val isAr = language.isRtl
                         val summary = buildString {
                             appendLine("🏹 Archery Player - ${round.title}")
-                            appendLine("المسافة: ${round.distanceMeters}م")
-                            appendLine("المجموع: ${round.totalScore}")
-                            appendLine("الإرسالات: ${round.endsCount} | السهام: ${round.arrowsCount}")
-                            appendLine("المعدل: ${"%.2f".format(round.averageArrow)} | X: ${round.xCount} | 10+: ${round.tenCount}")
+                            appendLine(if (isAr) "المسافة: ${round.distanceMeters}م" else "Distance: ${round.distanceMeters}m")
+                            appendLine(if (isAr) "المجموع: ${round.totalScore}" else "Total: ${round.totalScore}")
+                            appendLine(
+                                if (isAr) "الإرسالات: ${round.endsCount} | السهام: ${round.arrowsCount}"
+                                else "Ends: ${round.endsCount} | Arrows: ${round.arrowsCount}"
+                            )
+                            appendLine(
+                                if (isAr) "المعدل: ${"%.2f".format(round.averageArrow)} | X: ${round.xCount} | 10+: ${round.tenCount}"
+                                else "Avg: ${"%.2f".format(round.averageArrow)} | X: ${round.xCount} | 10+: ${round.tenCount}"
+                            )
                             round.endsScores.forEachIndexed { i, line ->
                                 val note = round.noteForEnd(i)
-                                appendLine("E${i + 1}: $line${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
+                                val noteLabel = if (isAr) "ملاحظة" else "Note"
+                                appendLine("E${i + 1}: $line${if (note.isNotBlank()) " — $noteLabel: $note" else ""}")
                             }
                         }
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, summary)
                         }
-                        context.startActivity(Intent.createChooser(intent, "مشاركة نتيجة الجولة"))
+                        context.startActivity(
+                            Intent.createChooser(intent, if (isAr) "مشاركة نتيجة الجولة" else "Share round score")
+                        )
                     }
                 ) {
-                    Icon(Icons.Rounded.Share, contentDescription = "مشاركة النتيجة")
+                    Icon(Icons.Rounded.Share, contentDescription = tr("مشاركة النتيجة", "Share score"))
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "حذف الجولة", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Rounded.Delete, contentDescription = tr("حذف الجولة", "Delete round"), tint = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -530,10 +563,10 @@ private fun RoundDetailBottomSheet(
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    DetailMetric("المجموع", "${round.totalScore}", ArcheryGold)
-                    DetailMetric("الإرسال", "${round.endsCount}", Color(0xFF38BDF8))
-                    DetailMetric("السهام", "${round.arrowsCount}", Color(0xFF4ADE80))
-                    DetailMetric("المعدل", "%.2f".format(round.averageArrow), Color.White)
+                    DetailMetric(tr("المجموع", "Total"), "${round.totalScore}", ArcheryGold)
+                    DetailMetric(tr("الإرسال", "Ends"), "${round.endsCount}", Color(0xFF38BDF8))
+                    DetailMetric(tr("السهام", "Arrows"), "${round.arrowsCount}", Color(0xFF4ADE80))
+                    DetailMetric(tr("المعدل", "Avg"), "%.2f".format(round.averageArrow), Color.White)
                 }
             }
 
@@ -558,7 +591,7 @@ private fun RoundDetailBottomSheet(
             }
 
             if (targetDots.isNotEmpty()) {
-                Text("توزيع السهام على الهدف", style = MaterialTheme.typography.titleSmall)
+                Text(tr("توزيع السهام على الهدف", "Arrow Distribution on Target"), style = MaterialTheme.typography.titleSmall)
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -572,7 +605,7 @@ private fun RoundDetailBottomSheet(
                 }
             }
 
-            Text("تفاصيل الإرسالات", style = MaterialTheme.typography.titleSmall)
+            Text(tr("تفاصيل الإرسالات", "End Details"), style = MaterialTheme.typography.titleSmall)
             var running = 0
             round.parsedEnds.forEachIndexed { idx, tokens ->
                 val endSum = tokens.sumOf { tokenToPoints(it) }
@@ -613,7 +646,7 @@ private fun RoundDetailBottomSheet(
                         ) {
                             Icon(
                                 imageVector = if (endNote.isNotBlank()) Icons.Rounded.StickyNote2 else Icons.Rounded.EditNote,
-                                contentDescription = "ملاحظة الإرسال E${idx + 1}",
+                                contentDescription = tr("ملاحظة الإرسال E${idx + 1}", "End note E${idx + 1}"),
                                 tint = if (endNote.isNotBlank()) ArcheryGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -624,7 +657,7 @@ private fun RoundDetailBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = "حذف هذا الإرسال",
+                                contentDescription = tr("حذف هذا الإرسال", "Delete this end"),
                                 tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -664,7 +697,7 @@ private fun RoundDetailBottomSheet(
             OutlinedTextField(
                 value = notes,
                 onValueChange = { if (it.length <= 300) notes = it },
-                label = { Text("ملاحظات الجلسة") },
+                label = { Text(tr("ملاحظات الجلسة", "Session Notes")) },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -673,7 +706,7 @@ private fun RoundDetailBottomSheet(
                     FilterChip(
                         selected = weather == w,
                         onClick = { weather = w },
-                        label = { Text(w.labelAr) }
+                        label = { Text(w.label()) }
                     )
                 }
             }
@@ -684,7 +717,7 @@ private fun RoundDetailBottomSheet(
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Text("حفظ التعديلات")
+                Text(tr("حفظ التعديلات", "Save Changes"))
             }
         }
     }
