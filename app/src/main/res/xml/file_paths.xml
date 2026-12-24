@@ -3,4 +3,7 @@
     <cache-path
         name="shared_pdfs"
         path="pdfs/" />
+    <cache-path
+        name="scope_captures"
+        path="scope/" />
 </paths>

@@ -16,7 +16,9 @@ import com.example.R
 import com.example.data.ArcheryRound
 import com.example.data.BowType
 import com.example.data.PlayerProfile
+import com.example.data.TargetFaceType
 import com.example.data.WeatherCondition
+import com.example.data.parseHitTriple
 import com.example.data.tokenToPoints
 import java.io.File
 import java.io.FileOutputStream
@@ -48,7 +50,8 @@ internal object SummaryReportPdfGenerator {
         playerName: String,
         rounds: List<ArcheryRound>,
         players: List<PlayerProfile> = emptyList(),
-        includePlayerPhoto: Boolean = true
+        includePlayerPhoto: Boolean = true,
+        contentMode: PdfContentMode = PdfContentMode.BOTH
     ): File {
         val pdfDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
@@ -382,59 +385,154 @@ internal object SummaryReportPdfGenerator {
                         cursorY += rHeaderH + 2f
 
                         val endsList = round.parsedEnds.filter { it.isNotEmpty() }
-                        var running = 0
-                        val rowH = 24f
-                        endsList.forEachIndexed { eIdx, tokens ->
-                            if (cursorY + rowH > PAGE_HEIGHT - 46f) {
-                                cursorY = nextPage()
-                            }
-                            val endSum = tokens.sumOf { tokenToPoints(it) }
-                            running += endSum
+                        val showTarget = contentMode == PdfContentMode.TARGET_ONLY || contentMode == PdfContentMode.BOTH
+                        val showTable = contentMode == PdfContentMode.SCORES_ONLY || contentMode == PdfContentMode.BOTH
 
-                            if (eIdx % 2 == 1) {
+                        if (showTarget) {
+                            val faceType = TargetFaceType.safeFrom(round.targetFace)
+                            val rawDots = round.arrowHits.mapNotNull { parseHitTriple(it) }
+                            val (resolvedDots, isEstimated) = ScorePdfExporter.resolveTargetDots(faceType, rawDots, endsList)
+                            if (resolvedDots.isNotEmpty()) {
+                                val boxH = if (contentMode == PdfContentMode.TARGET_ONLY) 190f else 128f
+                                if (cursorY + boxH > PAGE_HEIGHT - 46f) {
+                                    cursorY = nextPage()
+                                }
+                                val boxRect = RectF(MARGIN, cursorY + 2f, PAGE_WIDTH - MARGIN, cursorY + boxH)
                                 bgPaint.color = COLOR_ROW_ALT
-                                canvas.drawRect(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + rowH, bgPaint)
+                                canvas.drawRoundRect(boxRect, 8f, 8f, bgPaint)
+                                strokePaint.color = COLOR_BORDER
+                                strokePaint.strokeWidth = 0.6f
+                                canvas.drawRoundRect(boxRect, 8f, 8f, strokePaint)
+
+                                val targetRadius = if (contentMode == PdfContentMode.TARGET_ONLY) 74f else 50f
+                                val targetCx = if (contentMode == PdfContentMode.TARGET_ONLY) MARGIN + 100f else MARGIN + 72f
+                                val targetCy = cursorY + boxH / 2f + 1f
+                                ScorePdfExporter.drawTargetFaceOnPdf(
+                                    canvas = canvas,
+                                    cx = targetCx,
+                                    cy = targetCy,
+                                    radius = targetRadius,
+                                    faceType = faceType,
+                                    dots = resolvedDots,
+                                    showLarge = contentMode == PdfContentMode.TARGET_ONLY
+                                )
+
+                                val textX = if (contentMode == PdfContentMode.TARGET_ONLY) MARGIN + 196f else MARGIN + 140f
+                                val textW = PAGE_WIDTH - MARGIN - textX - 10f
+                                drawRtlText(
+                                    canvas,
+                                    "توزيع السهام على لوح الهدف (${resolvedDots.size} سهم)",
+                                    textX,
+                                    cursorY + if (contentMode == PdfContentMode.TARGET_ONLY) 38f else 22f,
+                                    textW,
+                                    10.5f,
+                                    COLOR_NAVY,
+                                    arabicBold,
+                                    Layout.Alignment.ALIGN_NORMAL
+                                )
+                                drawRtlText(
+                                    canvas,
+                                    "X: ${round.xCount}  •  10+: ${round.tenCount}  •  M: ${round.missCount}  •  الإرسالات: ${round.endsCount}",
+                                    textX,
+                                    cursorY + if (contentMode == PdfContentMode.TARGET_ONLY) 66f else 48f,
+                                    textW,
+                                    9.5f,
+                                    COLOR_BLUE_ACCENT,
+                                    arabicBold,
+                                    Layout.Alignment.ALIGN_NORMAL
+                                )
+                                drawRtlText(
+                                    canvas,
+                                    if (isEstimated) "مواقع تقريبية داخل كل حلقة (سُجلت من لوحة الأرقام)" else "مواقع الإصابة الفعلية على لوح الهدف",
+                                    textX,
+                                    cursorY + if (contentMode == PdfContentMode.TARGET_ONLY) 92f else 72f,
+                                    textW,
+                                    8.5f,
+                                    COLOR_MUTED,
+                                    arabicRegular,
+                                    Layout.Alignment.ALIGN_NORMAL
+                                )
+                                cursorY += boxH + 4f
                             }
-                            strokePaint.color = Color.parseColor("#E2E8F0")
-                            strokePaint.strokeWidth = 0.5f
-                            canvas.drawLine(MARGIN, cursorY + rowH, PAGE_WIDTH - MARGIN, cursorY + rowH, strokePaint)
+                        }
 
-                            val baseY = cursorY + rowH / 2f + 3.5f
-                            val idxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = COLOR_NAVY
-                                textSize = 10.5f
-                                typeface = numericBold
-                                textAlign = Paint.Align.CENTER
+                        if (showTable) {
+                            var running = 0
+                            val rowH = 24f
+                            endsList.forEachIndexed { eIdx, tokens ->
+                                if (cursorY + rowH > PAGE_HEIGHT - 46f) {
+                                    cursorY = nextPage()
+                                }
+                                val endSum = tokens.sumOf { tokenToPoints(it) }
+                                running += endSum
+
+                                if (eIdx % 2 == 1) {
+                                    bgPaint.color = COLOR_ROW_ALT
+                                    canvas.drawRect(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + rowH, bgPaint)
+                                }
+                                strokePaint.color = Color.parseColor("#E2E8F0")
+                                strokePaint.strokeWidth = 0.5f
+                                canvas.drawLine(MARGIN, cursorY + rowH, PAGE_WIDTH - MARGIN, cursorY + rowH, strokePaint)
+
+                                val baseY = cursorY + rowH / 2f + 3.5f
+                                val idxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = COLOR_NAVY
+                                    textSize = 10.5f
+                                    typeface = numericBold
+                                    textAlign = Paint.Align.CENTER
+                                }
+                                canvas.drawText("E${eIdx + 1}", PAGE_WIDTH - MARGIN - 22f, baseY, idxPaint)
+
+                                // Compact color-coded arrow badges
+                                drawCompactBadges(
+                                    canvas = canvas,
+                                    tokens = tokens,
+                                    areaLeft = MARGIN + 106f,
+                                    areaRight = PAGE_WIDTH - MARGIN - 46f,
+                                    centerY = cursorY + rowH / 2f,
+                                    numericBold = numericBold
+                                )
+
+                                val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = COLOR_SLATE
+                                    textSize = 10.5f
+                                    typeface = numericBold
+                                    textAlign = Paint.Align.CENTER
+                                }
+                                canvas.drawText("$endSum", MARGIN + 74f, baseY, endPaint)
+
+                                val cumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = COLOR_BLUE_ACCENT
+                                    textSize = 10.5f
+                                    typeface = numericBold
+                                    textAlign = Paint.Align.CENTER
+                                }
+                                canvas.drawText("($running)", MARGIN + 30f, baseY, cumPaint)
+
+                                cursorY += rowH
+
+                                val endNoteText = round.noteForEnd(eIdx).trim()
+                                if (endNoteText.isNotBlank()) {
+                                    val noteH = 16f
+                                    if (cursorY + noteH > PAGE_HEIGHT - 46f) {
+                                        cursorY = nextPage()
+                                    }
+                                    bgPaint.color = Color.parseColor("#FEF9C3")
+                                    canvas.drawRect(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY + noteH, bgPaint)
+                                    drawRtlText(
+                                        canvas,
+                                        "ملاحظة E${eIdx + 1}: $endNoteText",
+                                        MARGIN + 10f,
+                                        cursorY + 3f,
+                                        CONTENT_WIDTH - 20f,
+                                        8.2f,
+                                        Color.parseColor("#92400E"),
+                                        arabicRegular,
+                                        Layout.Alignment.ALIGN_NORMAL
+                                    )
+                                    cursorY += noteH
+                                }
                             }
-                            canvas.drawText("E${eIdx + 1}", PAGE_WIDTH - MARGIN - 22f, baseY, idxPaint)
-
-                            // Compact color-coded arrow badges
-                            drawCompactBadges(
-                                canvas = canvas,
-                                tokens = tokens,
-                                areaLeft = MARGIN + 106f,
-                                areaRight = PAGE_WIDTH - MARGIN - 46f,
-                                centerY = cursorY + rowH / 2f,
-                                numericBold = numericBold
-                            )
-
-                            val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = COLOR_SLATE
-                                textSize = 10.5f
-                                typeface = numericBold
-                                textAlign = Paint.Align.CENTER
-                            }
-                            canvas.drawText("$endSum", MARGIN + 74f, baseY, endPaint)
-
-                            val cumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = COLOR_BLUE_ACCENT
-                                textSize = 10.5f
-                                typeface = numericBold
-                                textAlign = Paint.Align.CENTER
-                            }
-                            canvas.drawText("($running)", MARGIN + 30f, baseY, cumPaint)
-
-                            cursorY += rowH
                         }
 
                         if (round.notes.isNotBlank()) {

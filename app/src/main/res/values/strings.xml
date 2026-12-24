@@ -2,8 +2,9 @@
     <string name="app_name">Archery Player 🎯</string>
     <string name="tab_players">اللاعبون</string>
     <string name="tab_score">التسجيل</string>
+    <string name="tab_scope">الناظور</string>
     <string name="tab_history">السجل</string>
-    <string name="tab_stats">الإحصائيات</string>
+    <string name="tab_stats">الإحصاء</string>
     <string name="tab_equipment">معداتي</string>
     <string name="tab_timer">المؤقت</string>
     <string name="auth_title">Archery Player</string>

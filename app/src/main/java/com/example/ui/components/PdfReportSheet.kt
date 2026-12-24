@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +58,7 @@ import com.example.data.ArcheryRound
 import com.example.data.PlayerProfile
 import com.example.data.tokenToPoints
 import com.example.ui.theme.ArcheryGold
+import com.example.util.PdfContentMode
 import com.example.util.PdfRoundReport
 import com.example.util.ScorePdfExporter
 import kotlinx.coroutines.launch
@@ -84,7 +92,8 @@ sealed interface PdfReportRequest {
             appendLine("X: ${report.xCount} | 10+: ${report.tenPlusXCount} | M: ${report.missCount}")
             report.ends.forEachIndexed { idx, tokens ->
                 val endSum = tokens.sumOf { tokenToPoints(it) }
-                appendLine("E${idx + 1}: ${tokens.joinToString(" ")} = $endSum")
+                val note = report.endNotes.getOrNull(idx).orEmpty().trim()
+                appendLine("E${idx + 1}: ${tokens.joinToString(" ")} = $endSum${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
             }
         }.trim()
     }
@@ -129,7 +138,8 @@ sealed interface PdfReportRequest {
                     r.parsedEnds.filter { it.isNotEmpty() }.forEachIndexed { idx, tokens ->
                         val sum = tokens.sumOf { tokenToPoints(it) }
                         running += sum
-                        appendLine("     E${idx + 1}: ${tokens.joinToString(" ")} = $sum ($running)")
+                        val note = r.noteForEnd(idx).trim()
+                        appendLine("     E${idx + 1}: ${tokens.joinToString(" ")} = $sum ($running)${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
                     }
                 }
                 appendLine("————————————")
@@ -150,6 +160,7 @@ fun PdfReportSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isWorking by remember { mutableStateOf(false) }
     var includePhoto by remember(defaultIncludePhoto, request) { mutableStateOf(defaultIncludePhoto) }
+    var selectedMode by remember(request) { mutableStateOf(PdfContentMode.BOTH) }
 
     suspend fun generateTempFile(): File {
         return when (request) {
@@ -157,7 +168,8 @@ fun PdfReportSheet(
                 ScorePdfExporter.createSingleRoundPdf(
                     context = context,
                     report = request.report,
-                    includePlayerPhoto = includePhoto
+                    includePlayerPhoto = includePhoto,
+                    contentMode = selectedMode
                 )
             is PdfReportRequest.SummaryReport ->
                 ScorePdfExporter.createSummaryReportPdf(
@@ -166,7 +178,8 @@ fun PdfReportSheet(
                     playerName = request.playerName,
                     rounds = request.rounds,
                     players = request.players,
-                    includePlayerPhoto = includePhoto
+                    includePlayerPhoto = includePhoto,
+                    contentMode = selectedMode
                 )
         }
     }
@@ -207,6 +220,7 @@ fun PdfReportSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -242,6 +256,79 @@ fun PdfReportSheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = "طريقة عرض السكورات داخل PDF",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PdfContentMode.entries.forEach { mode ->
+                    val isSelected = selectedMode == mode
+                    val icon = when (mode) {
+                        PdfContentMode.SCORES_ONLY -> Icons.Rounded.TableRows
+                        PdfContentMode.TARGET_ONLY -> Icons.Rounded.GpsFixed
+                        PdfContentMode.BOTH -> Icons.Rounded.Layers
+                    }
+                    Surface(
+                        onClick = { selectedMode = mode },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 0.75.dp,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pdf_mode_${mode.name.lowercase()}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = mode.labelAr,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = mode.descAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "مختار",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

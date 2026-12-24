@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -88,7 +90,8 @@ fun HistoryScreen(
     allPlayers: List<PlayerProfile> = emptyList(),
     includePhotoInPdfDefault: Boolean = true,
     onUpdateNotes: (String, String, WeatherCondition) -> Unit,
-    onUpdateRoundEnds: (String, List<List<String>>) -> Unit = { _, _ -> },
+    onUpdateRoundEnds: (String, List<List<String>>, List<String>?) -> Unit = { _, _, _ -> },
+    onUpdateRoundEndNotes: (String, List<String>) -> Unit = { _, _ -> },
     onDeleteRound: (String) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf<RoundType?>(null) }
@@ -279,8 +282,19 @@ fun HistoryScreen(
                 val remainingEnds = round.parsedEnds.toMutableList().apply {
                     if (endIdx in indices) removeAt(endIdx)
                 }
-                onUpdateRoundEnds(round.id, remainingEnds)
+                val remainingNotes = round.parsedEnds.indices
+                    .filter { it != endIdx }
+                    .map { round.noteForEnd(it) }
+                onUpdateRoundEnds(round.id, remainingEnds, remainingNotes)
                 selectedRound = null
+            },
+            onUpdateEndNote = { endIdx, newNote ->
+                val updatedNotes = MutableList(round.parsedEnds.size) { i -> round.noteForEnd(i) }
+                if (endIdx in updatedNotes.indices) {
+                    updatedNotes[endIdx] = newNote.trim().take(200)
+                }
+                onUpdateRoundEndNotes(round.id, updatedNotes)
+                selectedRound = round.copy(endNotes = updatedNotes)
             },
             onUpdateNotes = { notes, weather ->
                 onUpdateNotes(round.id, notes, weather)
@@ -440,6 +454,7 @@ private fun RoundDetailBottomSheet(
     onDismiss: () -> Unit,
     onExportPdf: () -> Unit,
     onDeleteEnd: (Int) -> Unit,
+    onUpdateEndNote: (Int, String) -> Unit,
     onUpdateNotes: (String, WeatherCondition) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -447,6 +462,7 @@ private fun RoundDetailBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var notes by remember(round.id) { mutableStateOf(round.notes) }
     var weather by remember(round.id) { mutableStateOf(WeatherCondition.safeFrom(round.weather)) }
+    var editingEndNoteIdx by remember(round.id) { mutableStateOf<Int?>(null) }
 
     val targetDots = remember(round.arrowHits) {
         round.arrowHits.mapNotNull { raw ->
@@ -488,7 +504,8 @@ private fun RoundDetailBottomSheet(
                             appendLine("الإرسالات: ${round.endsCount} | السهام: ${round.arrowsCount}")
                             appendLine("المعدل: ${"%.2f".format(round.averageArrow)} | X: ${round.xCount} | 10+: ${round.tenCount}")
                             round.endsScores.forEachIndexed { i, line ->
-                                appendLine("E${i + 1}: $line")
+                                val note = round.noteForEnd(i)
+                                appendLine("E${i + 1}: $line${if (note.isNotBlank()) " — ملاحظة: $note" else ""}")
                             }
                         }
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -559,42 +576,86 @@ private fun RoundDetailBottomSheet(
             var running = 0
             round.parsedEnds.forEachIndexed { idx, tokens ->
                 val endSum = tokens.sumOf { tokenToPoints(it) }
+                val endNote = round.noteForEnd(idx)
                 running += endSum
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "E${idx + 1}",
-                        style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
-                        modifier = Modifier.width(34.dp)
-                    )
-                    LazyRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(tokens) { tok ->
-                            ScoreBadgeChip(token = tok, sizeDp = 28)
+                        Text(
+                            text = "E${idx + 1}",
+                            style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                            modifier = Modifier.width(34.dp)
+                        )
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(tokens) { tok ->
+                                ScoreBadgeChip(token = tok, sizeDp = 28)
+                            }
+                        }
+                        Text(
+                            text = "$endSum ($running)",
+                            style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        IconButton(
+                            onClick = { editingEndNoteIdx = idx },
+                            modifier = Modifier.testTag("edit_saved_end_note_$idx")
+                        ) {
+                            Icon(
+                                imageVector = if (endNote.isNotBlank()) Icons.Rounded.StickyNote2 else Icons.Rounded.EditNote,
+                                contentDescription = "ملاحظة الإرسال E${idx + 1}",
+                                tint = if (endNote.isNotBlank()) ArcheryGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onDeleteEnd(idx) },
+                            modifier = Modifier.testTag("delete_saved_end_$idx")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "حذف هذا الإرسال",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-                    Text(
-                        text = "$endSum ($running)",
-                        style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    IconButton(
-                        onClick = { onDeleteEnd(idx) },
-                        modifier = Modifier.testTag("delete_saved_end_$idx")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = "حذف هذا الإرسال",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                            modifier = Modifier.size(18.dp)
-                        )
+                    if (endNote.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ArcheryGold.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingEndNoteIdx = idx }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.StickyNote2,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB45309),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = endNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -626,6 +687,18 @@ private fun RoundDetailBottomSheet(
                 Text("حفظ التعديلات")
             }
         }
+    }
+
+    editingEndNoteIdx?.let { endIdx ->
+        EndNoteEditorDialog(
+            endNumber = endIdx + 1,
+            initialNote = round.noteForEnd(endIdx),
+            onDismiss = { editingEndNoteIdx = null },
+            onSave = { newNote ->
+                onUpdateEndNote(endIdx, newNote)
+                editingEndNoteIdx = null
+            }
+        )
     }
 }
 

@@ -333,10 +333,97 @@ class ArcheryViewModel(
         val current = _sessionsByPlayer.value[key] ?: return
         if (endIndex < current.ends.size) {
             val updatedEnds = current.ends.toMutableList().apply { removeAt(endIndex) }
-            updateSessionForKey(key) { current.copy(ends = updatedEnds) }
+            val shiftedNotes = buildMap {
+                current.endNotes.forEach { (idx, note) ->
+                    if (note.isNotBlank()) {
+                        when {
+                            idx < endIndex -> put(idx, note)
+                            idx > endIndex -> put(idx - 1, note)
+                        }
+                    }
+                }
+            }
+            updateSessionForKey(key) { current.copy(ends = updatedEnds, endNotes = shiftedNotes) }
         } else if (endIndex == current.ends.size && current.currentEnd.isNotEmpty()) {
-            updateSessionForKey(key) { current.copy(currentEnd = emptyList()) }
+            updateSessionForKey(key) {
+                current.copy(
+                    currentEnd = emptyList(),
+                    endNotes = current.endNotes - endIndex
+                )
+            }
         }
+    }
+
+    fun setActiveSessionEndNote(endIndex: Int, note: String) {
+        val key = resolveEffectivePlayerId()
+        val current = _sessionsByPlayer.value[key] ?: return
+        val cleaned = note.trim().take(200)
+        val updatedNotes = if (cleaned.isEmpty()) {
+            current.endNotes - endIndex
+        } else {
+            current.endNotes + (endIndex to cleaned)
+        }
+        updateSessionForKey(key) { current.copy(endNotes = updatedNotes) }
+        _snackbarMessages.tryEmit(
+            if (cleaned.isEmpty()) "تم مسح ملاحظة الإرسال E${endIndex + 1}"
+            else "تم حفظ ملاحظة الإرسال E${endIndex + 1}"
+        )
+    }
+
+    fun appendEndFromScope(
+        arrows: List<ArrowShot>,
+        note: String,
+        player: PlayerProfile?,
+        targetFace: TargetFaceType,
+        activeBowName: String
+    ) {
+        if (arrows.isEmpty()) {
+            _snackbarMessages.tryEmit("لا توجد أسهم لإضافتها")
+            return
+        }
+        val key = player?.id ?: resolveEffectivePlayerId()
+        if (key.isNotEmpty()) _selectedPlayerId.value = key
+
+        val existing = _sessionsByPlayer.value[key]
+        val baseSession = existing ?: ActiveSession(
+            playerId = key,
+            playerName = player?.name.orEmpty(),
+            title = "جولة بالناظور (${player?.preferredDistance ?: 18}م)",
+            roundType = RoundType.TRAINING,
+            distanceMeters = player?.preferredDistance ?: 18,
+            targetFace = targetFace,
+            arrowsPerEnd = arrows.size.coerceIn(1, 12),
+            totalEnds = 12,
+            weather = WeatherCondition.CALM,
+            bowName = activeBowName
+        )
+
+        val flushedEnds = if (baseSession.currentEnd.isNotEmpty()) {
+            baseSession.ends + listOf(baseSession.currentEnd)
+        } else {
+            baseSession.ends
+        }
+        val newEndIndex = flushedEnds.size
+        val updatedEnds = (flushedEnds + listOf(arrows)).take(36)
+        val cleanedNote = note.trim().take(200)
+        val updatedNotes = if (cleanedNote.isNotEmpty()) {
+            baseSession.endNotes + (newEndIndex to cleanedNote)
+        } else {
+            baseSession.endNotes
+        }
+        val updatedTotalEnds = maxOf(baseSession.totalEnds, updatedEnds.size).coerceAtMost(36)
+        val updatedArrowsPerEnd = maxOf(baseSession.arrowsPerEnd, arrows.size).coerceAtMost(12)
+
+        updateSessionForKey(key) {
+            baseSession.copy(
+                ends = updatedEnds,
+                currentEnd = emptyList(),
+                endNotes = updatedNotes,
+                totalEnds = updatedTotalEnds,
+                arrowsPerEnd = updatedArrowsPerEnd
+            )
+        }
+        _snackbarMessages.tryEmit("تمت إضافة الإرسال E${newEndIndex + 1} (${arrows.size} أسهم) بنجاح")
     }
 
     fun deleteArrowFromActiveSession(endIndex: Int, arrowIndex: Int) {
@@ -402,7 +489,11 @@ class ArcheryViewModel(
         }
     }
 
-    fun updateRoundEnds(roundId: String, updatedEnds: List<List<String>>) {
+    fun updateRoundEnds(
+        roundId: String,
+        updatedEnds: List<List<String>>,
+        updatedEndNotes: List<String>? = null
+    ) {
         viewModelScope.launch {
             if (updatedEnds.flatten().isEmpty()) {
                 repository.deleteRound(roundId)
@@ -410,9 +501,22 @@ class ArcheryViewModel(
                     .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر الحذف") }
             } else {
                 repository.updateRoundEnds(roundId, updatedEnds)
-                    .onSuccess { _snackbarMessages.tryEmit("تم حذف السكور وتحديث المجموع") }
+                    .onSuccess {
+                        if (updatedEndNotes != null) {
+                            repository.updateRoundEndNotes(roundId, updatedEndNotes)
+                        }
+                        _snackbarMessages.tryEmit("تم حذف السكور وتحديث المجموع")
+                    }
                     .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر التحديث") }
             }
+        }
+    }
+
+    fun updateRoundEndNotes(roundId: String, endNotes: List<String>) {
+        viewModelScope.launch {
+            repository.updateRoundEndNotes(roundId, endNotes)
+                .onSuccess { _snackbarMessages.tryEmit("تم حفظ ملاحظة الإرسال") }
+                .onFailure { _snackbarMessages.tryEmit(it.localizedMessage ?: "تعذر حفظ الملاحظة") }
         }
     }
 

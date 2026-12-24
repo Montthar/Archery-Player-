@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsMartialArts
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Groups
@@ -76,15 +78,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AppLanguage
 import com.example.data.AppSettings
 import com.example.data.ArcheryDatabase
 import com.example.data.ArcheryRepository
+import com.example.data.CaptainCueItem
+import com.example.data.LocalAppLanguage
 import com.example.data.ThemeMode
 import com.example.data.ThemePreferences
 import com.example.data.UiState
+import com.example.data.tr
 import com.example.ui.screens.EquipmentScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.PlayersHomeScreen
+import com.example.ui.screens.ScopeScreen
 import com.example.ui.screens.ScoreScreen
 import com.example.ui.screens.SettingsBottomSheet
 import com.example.ui.screens.StatsScreen
@@ -92,20 +99,24 @@ import com.example.ui.screens.TimerScreen
 import com.example.ui.theme.ArcheryPlayerTheme
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.util.ScorePdfExporter
+import com.example.util.WhistleSoundPlayer.WhistleType
 import com.example.viewmodel.ArcheryViewModel
 import kotlinx.coroutines.launch
 
 enum class AppTab(
     val labelRes: Int,
+    val labelAr: String,
+    val labelEn: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    PLAYERS(R.string.tab_players, Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_players"),
-    SCORE(R.string.tab_score, Icons.Rounded.GpsFixed, Icons.Rounded.GpsFixed, "nav_score"),
-    HISTORY(R.string.tab_history, Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
-    STATS(R.string.tab_stats, Icons.Rounded.Assessment, Icons.Outlined.Assessment, "nav_stats"),
-    EQUIPMENT(R.string.tab_equipment, Icons.Rounded.SportsMartialArts, Icons.Outlined.SportsMartialArts, "nav_equipment")
+    PLAYERS(R.string.tab_players, "اللاعبون", "Players", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_players"),
+    SCORE(R.string.tab_score, "التسجيل", "Score", Icons.Rounded.GpsFixed, Icons.Rounded.GpsFixed, "nav_score"),
+    SCOPE(R.string.tab_scope, "الناظور", "Scope", Icons.Rounded.CameraAlt, Icons.Outlined.CameraAlt, "nav_scope"),
+    HISTORY(R.string.tab_history, "السجل", "History", Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
+    STATS(R.string.tab_stats, "الإحصاء", "Stats", Icons.Rounded.Assessment, Icons.Outlined.Assessment, "nav_stats"),
+    EQUIPMENT(R.string.tab_equipment, "معداتي", "Gear", Icons.Rounded.SportsMartialArts, Icons.Outlined.SportsMartialArts, "nav_equipment")
 }
 
 class MainActivity : ComponentActivity() {
@@ -123,16 +134,22 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            val layoutDir = if (appSettings.appLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(
+                LocalAppLanguage provides appSettings.appLanguage,
+                LocalLayoutDirection provides layoutDir
+            ) {
                 ArcheryPlayerTheme(
                     darkTheme = isDark,
                     dynamicColor = appSettings.dynamicColorEnabled
                 ) {
                     ArcheryAppShell(
                         appSettings = appSettings,
+                        onAppLanguageChange = { scope.launch { prefs.setAppLanguage(it) } },
                         onThemeModeChange = { scope.launch { prefs.setThemeMode(it) } },
                         onDynamicColorToggle = { scope.launch { prefs.setDynamicColorEnabled(it) } },
                         onSoundToggle = { scope.launch { prefs.setTimerSoundEnabled(it) } },
+                        onWhistleTypeChange = { scope.launch { prefs.setWhistleType(it) } },
                         onVibrateToggle = { scope.launch { prefs.setTimerVibrateEnabled(it) } },
                         onWarningToggle = { scope.launch { prefs.setTimerWarningEnabled(it) } },
                         onDefaultPrepChange = { scope.launch { prefs.setDefaultPrepSec(it) } },
@@ -141,6 +158,7 @@ class MainActivity : ComponentActivity() {
                         onCaptainCueToggle = { scope.launch { prefs.setCaptainCueEnabled(it) } },
                         onCaptainCueAfterChange = { scope.launch { prefs.setCaptainCueAfterSec(it) } },
                         onCaptainCueMessageChange = { scope.launch { prefs.setCaptainCueMessage(it) } },
+                        onCaptainCuesChange = { scope.launch { prefs.setCaptainCues(it) } },
                         onAutoSharePdfToggle = { scope.launch { prefs.setAutoSharePdfEnabled(it) } },
                         onIncludePhotoInPdfToggle = { scope.launch { prefs.setIncludePhotoInPdfDefault(it) } },
                         onScoringHapticsToggle = { scope.launch { prefs.setScoringHapticsEnabled(it) } }
@@ -155,9 +173,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ArcheryAppShell(
     appSettings: AppSettings,
+    onAppLanguageChange: (AppLanguage) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorToggle: (Boolean) -> Unit,
     onSoundToggle: (Boolean) -> Unit,
+    onWhistleTypeChange: (WhistleType) -> Unit,
     onVibrateToggle: (Boolean) -> Unit,
     onWarningToggle: (Boolean) -> Unit,
     onDefaultPrepChange: (Int) -> Unit,
@@ -166,6 +186,7 @@ private fun ArcheryAppShell(
     onCaptainCueToggle: (Boolean) -> Unit,
     onCaptainCueAfterChange: (Int) -> Unit,
     onCaptainCueMessageChange: (String) -> Unit,
+    onCaptainCuesChange: (List<CaptainCueItem>) -> Unit,
     onAutoSharePdfToggle: (Boolean) -> Unit,
     onIncludePhotoInPdfToggle: (Boolean) -> Unit,
     onScoringHapticsToggle: (Boolean) -> Unit
@@ -282,7 +303,7 @@ private fun ArcheryAppShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Timer,
-                                contentDescription = stringResource(R.string.tab_timer)
+                                contentDescription = tr("المؤقت", "Timer")
                             )
                         }
                     },
@@ -293,7 +314,7 @@ private fun ArcheryAppShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.cd_settings)
+                                contentDescription = tr("الإعدادات", "Settings")
                             )
                         }
                     }
@@ -307,19 +328,23 @@ private fun ArcheryAppShell(
                     ) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
+                            val tabLabel = tr(tab.labelAr, tab.labelEn)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
+                                        contentDescription = tabLabel
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = stringResource(tab.labelRes),
-                                        maxLines = 1
+                                        text = tabLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 },
                                 modifier = Modifier.testTag(tab.testTag)
@@ -341,16 +366,17 @@ private fun ArcheryAppShell(
                     ) {
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
+                            val tabLabel = tr(tab.labelAr, tab.labelEn)
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
+                                        contentDescription = tabLabel
                                     )
                                 },
-                                label = { Text(stringResource(tab.labelRes)) },
+                                label = { Text(tabLabel) },
                                 modifier = Modifier.testTag(tab.testTag)
                             )
                         }
@@ -405,11 +431,23 @@ private fun ArcheryAppShell(
                             onUndo = viewModel::undoLastArrow,
                             onDeleteEnd = viewModel::deleteEndFromActiveSession,
                             onDeleteArrow = viewModel::deleteArrowFromActiveSession,
+                            onSetEndNote = viewModel::setActiveSessionEndNote,
                             onNextEnd = viewModel::advanceEndManually,
                             onSaveSession = { notes, weather, bowName, autoShare ->
                                 viewModel.saveActiveSession(notes, weather, bowName, autoShare)
                             },
                             onDiscardSession = viewModel::discardActiveSession
+                        )
+                        AppTab.SCOPE -> ScopeScreen(
+                            players = playersList,
+                            selectedPlayer = selectedPlayer,
+                            activeSession = activeSession,
+                            activeBowName = bowsList.firstOrNull { it.active }?.name ?: bowsList.firstOrNull()?.name.orEmpty(),
+                            onSelectPlayer = { viewModel.selectPlayer(it) },
+                            onAddEndConfirmed = { arrows, note, player, face, bowName ->
+                                viewModel.appendEndFromScope(arrows, note, player, face, bowName)
+                                currentTab = AppTab.SCORE
+                            }
                         )
                         AppTab.HISTORY -> HistoryScreen(
                             selectedPlayer = selectedPlayer,
@@ -418,6 +456,7 @@ private fun ArcheryAppShell(
                             includePhotoInPdfDefault = appSettings.includePhotoInPdfDefault,
                             onUpdateNotes = viewModel::updateRoundNotes,
                             onUpdateRoundEnds = viewModel::updateRoundEnds,
+                            onUpdateRoundEndNotes = viewModel::updateRoundEndNotes,
                             onDeleteRound = viewModel::deleteRound
                         )
                         AppTab.STATS -> StatsScreen(
@@ -455,32 +494,33 @@ private fun ArcheryAppShell(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("مؤقت البطولات والصفارات", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        tr("مؤقت البطولات والصفارات", "Tournament Timer & Whistles"),
+                        style = MaterialTheme.typography.titleLarge
+                    )
                     IconButton(onClick = { showTimerSheet = false }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق المؤقت")
+                        Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق المؤقت", "Close timer"))
                     }
                 }
                 Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     TimerScreen(
                         soundEnabled = appSettings.timerSoundEnabled,
+                        whistleType = appSettings.whistleType,
                         vibrateEnabled = appSettings.timerVibrateEnabled,
                         warningEnabled = appSettings.timerWarningEnabled,
                         defaultPrepSec = appSettings.defaultPrepSec,
                         defaultShootSec = appSettings.defaultShootSec,
                         defaultWarningSec = appSettings.defaultWarningSec,
                         captainCueEnabled = appSettings.captainCueEnabled,
-                        captainCueAfterSec = appSettings.captainCueAfterSec,
-                        captainCueMessage = appSettings.captainCueMessage,
+                        captainCues = appSettings.captainCues,
+                        onWhistleTypeChange = onWhistleTypeChange,
                         onUpdateDefaults = { prep, shoot, warn ->
                             onDefaultPrepChange(prep)
                             onDefaultShootChange(shoot)
                             onDefaultWarningChange(warn)
                         },
-                        onCaptainCueChange = { enabled, afterSec ->
-                            onCaptainCueToggle(enabled)
-                            onCaptainCueAfterChange(afterSec)
-                        },
-                        onCaptainCueMessageChange = onCaptainCueMessageChange
+                        onCaptainCueEnabledChange = onCaptainCueToggle,
+                        onCaptainCuesChange = onCaptainCuesChange
                     )
                 }
             }
@@ -493,9 +533,11 @@ private fun ArcheryAppShell(
             playersCount = playersList.size,
             roundsCount = allRoundsList.size,
             totalArrows = totalArrowsCount,
+            onAppLanguageChange = onAppLanguageChange,
             onThemeModeChange = onThemeModeChange,
             onDynamicColorToggle = onDynamicColorToggle,
             onSoundToggle = onSoundToggle,
+            onWhistleTypeChange = onWhistleTypeChange,
             onVibrateToggle = onVibrateToggle,
             onWarningToggle = onWarningToggle,
             onDefaultPrepChange = onDefaultPrepChange,

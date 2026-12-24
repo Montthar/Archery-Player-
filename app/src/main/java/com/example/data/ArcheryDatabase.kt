@@ -52,6 +52,7 @@ data class RoundEntity(
     val notes: String,
     val endsScoresEncoded: String, // lines separated by '\n'
     val arrowHitsEncoded: String,  // entries separated by ';'
+    val endNotesEncoded: String = "", // entries separated by '\u001E'
     val createdAtMillis: Long,
     val updatedAtMillis: Long
 )
@@ -165,6 +166,9 @@ interface ArcheryDao {
         updatedAt: Long
     )
 
+    @Query("UPDATE rounds SET endNotesEncoded = :endNotesEncoded, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun updateRoundEndNotes(id: String, endNotesEncoded: String, updatedAt: Long)
+
     @Query("DELETE FROM rounds WHERE id = :id")
     suspend fun deleteRound(id: String)
 
@@ -202,7 +206,7 @@ interface ArcheryDao {
         BowEntity::class,
         SightMarkEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ArcheryDatabase : RoomDatabase() {
@@ -222,6 +226,12 @@ abstract class ArcheryDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE rounds ADD COLUMN endNotesEncoded TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): ArcheryDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -229,7 +239,7 @@ abstract class ArcheryDatabase : RoomDatabase() {
                     ArcheryDatabase::class.java,
                     "archery_player.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

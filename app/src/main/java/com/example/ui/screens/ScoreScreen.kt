@@ -36,11 +36,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,12 +90,16 @@ import com.example.data.ALL_SCORE_TOKENS
 import com.example.data.ActiveSession
 import com.example.data.ArcheryRound
 import com.example.data.BowProfile
+import com.example.data.LocalAppLanguage
 import com.example.data.PlayerProfile
+import com.example.data.QUICK_END_NOTE_PRESETS
 import com.example.data.RoundTemplate
 import com.example.data.RoundType
 import com.example.data.TargetFaceType
 import com.example.data.WeatherCondition
 import com.example.data.defaultRoundTemplates
+import com.example.data.endNotePresetsFor
+import com.example.data.tr
 import com.example.ui.components.ArcheryTargetCanvas
 import com.example.ui.components.PdfReportRequest
 import com.example.ui.components.PdfReportSheet
@@ -131,6 +137,7 @@ fun ScoreScreen(
     onUndo: () -> Unit,
     onDeleteEnd: (Int) -> Unit = {},
     onDeleteArrow: (Int, Int) -> Unit = { _, _ -> },
+    onSetEndNote: (Int, String) -> Unit = { _, _ -> },
     onNextEnd: () -> Unit,
     onSaveSession: (String, WeatherCondition, String, Boolean) -> Unit,
     onDiscardSession: () -> Unit
@@ -172,6 +179,7 @@ fun ScoreScreen(
             onUndo = onUndo,
             onDeleteEnd = onDeleteEnd,
             onDeleteArrow = onDeleteArrow,
+            onSetEndNote = onSetEndNote,
             onNextEnd = onNextEnd,
             onRequestSave = { showSaveDialog = true },
             onRequestDiscard = { showDiscardDialog = true }
@@ -439,12 +447,14 @@ private fun ActiveScoringView(
     onUndo: () -> Unit,
     onDeleteEnd: (Int) -> Unit,
     onDeleteArrow: (Int, Int) -> Unit,
+    onSetEndNote: (Int, String) -> Unit,
     onNextEnd: () -> Unit,
     onRequestSave: () -> Unit,
     onRequestDiscard: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     var pdfRequest by remember { mutableStateOf<PdfReportRequest?>(null) }
+    var editingEndNoteIndex by remember { mutableStateOf<Int?>(null) }
 
     val exportCurrentPdf: () -> Unit = {
         if (session.totalArrowsRecorded > 0) {
@@ -862,6 +872,7 @@ private fun ActiveScoringView(
             itemsIndexed(endsList) { index, endArrows ->
                 val endSum = endArrows.sumOf { it.points }
                 val runningTotal = endsList.take(index + 1).flatten().sumOf { it.points }
+                val endNote = session.endNotes[index].orEmpty()
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -869,67 +880,124 @@ private fun ActiveScoringView(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.width(38.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "E${index + 1}",
-                                style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 6.dp)
-                            )
-                        }
-                        LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            itemsIndexed(endArrows) { arrowIdx, arrow ->
-                                Box(
-                                    modifier = Modifier.clickable {
-                                        onDeleteArrow(index, arrowIdx)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.width(38.dp)
+                            ) {
+                                Text(
+                                    text = "E${index + 1}",
+                                    style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                )
+                            }
+                            LazyRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                itemsIndexed(endArrows) { arrowIdx, arrow ->
+                                    Box(
+                                        modifier = Modifier.clickable {
+                                            onDeleteArrow(index, arrowIdx)
+                                        }
+                                    ) {
+                                        ScoreBadgeChip(token = arrow.token, sizeDp = 30)
                                     }
-                                ) {
-                                    ScoreBadgeChip(token = arrow.token, sizeDp = 30)
                                 }
                             }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "$endSum",
+                                    style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "تراكمي $runningTotal",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = { editingEndNoteIndex = index },
+                                modifier = Modifier.testTag("edit_active_end_note_$index")
+                            ) {
+                                Icon(
+                                    imageVector = if (endNote.isNotBlank()) Icons.Rounded.StickyNote2 else Icons.Rounded.EditNote,
+                                    contentDescription = "ملاحظة الإرسال E${index + 1}",
+                                    tint = if (endNote.isNotBlank()) ArcheryGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteEnd(index) },
+                                modifier = Modifier.testTag("delete_active_end_$index")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = "حذف الإرسال",
+                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "$endSum",
-                                style = ScoreNumericStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "تراكمي $runningTotal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = { onDeleteEnd(index) },
-                            modifier = Modifier.testTag("delete_active_end_$index")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = "حذف الإرسال",
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                                modifier = Modifier.size(19.dp)
-                            )
+
+                        if (endNote.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ArcheryGold.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingEndNoteIndex = index }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.StickyNote2,
+                                        contentDescription = null,
+                                        tint = Color(0xFFB45309),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = endNote,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    editingEndNoteIndex?.let { endIdx ->
+        EndNoteEditorDialog(
+            endNumber = endIdx + 1,
+            initialNote = session.endNotes[endIdx].orEmpty(),
+            onDismiss = { editingEndNoteIndex = null },
+            onSave = { newNote ->
+                onSetEndNote(endIdx, newNote)
+                editingEndNoteIndex = null
+            }
+        )
     }
 
     pdfRequest?.let { req ->
@@ -939,6 +1007,74 @@ private fun ActiveScoringView(
             onDismiss = { pdfRequest = null }
         )
     }
+}
+
+@Composable
+internal fun EndNoteEditorDialog(
+    endNumber: Int,
+    initialNote: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val language = LocalAppLanguage.current
+    val presets = remember(language) { endNotePresetsFor(language) }
+    var noteText by remember(endNumber, initialNote) { mutableStateOf(initialNote) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("ملاحظة الإرسال E$endNumber", "End Note E$endNumber")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = tr(
+                        "اختر ملاحظة سريعة أو اكتب ملاحظة مخصصة (مثل: كمل لعب، إصابة، توقف...):",
+                        "Pick a quick note or write a custom note (e.g. continued, injury, paused...):"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(presets) { preset ->
+                        FilterChip(
+                            selected = noteText.trim() == preset,
+                            onClick = { noteText = preset },
+                            label = { Text(preset) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { if (it.length <= 200) noteText = it },
+                    label = { Text(tr("نص الملاحظة", "Note text")) },
+                    placeholder = { Text(tr("مثال: كمل لعب بدون مشاكل", "Example: continued shooting smoothly")) },
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("end_note_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(noteText) },
+                modifier = Modifier.testTag("save_end_note_button")
+            ) {
+                Text(tr("حفظ الملاحظة", "Save Note"))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (initialNote.isNotBlank()) {
+                    TextButton(onClick = { onSave("") }) {
+                        Text(tr("مسح", "Clear"), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(tr("إلغاء", "Cancel"))
+                }
+            }
+        }
+    )
 }
 
 @Composable

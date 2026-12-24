@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -39,9 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.AppLanguage
 import com.example.data.AppSettings
 import com.example.data.ThemeMode
+import com.example.data.tr
 import com.example.util.CaptainVoiceSpeaker
+import com.example.util.WhistleSoundPlayer.WhistleType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,9 +54,11 @@ fun SettingsBottomSheet(
     playersCount: Int,
     roundsCount: Int,
     totalArrows: Long,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorToggle: (Boolean) -> Unit,
     onSoundToggle: (Boolean) -> Unit,
+    onWhistleTypeChange: (WhistleType) -> Unit,
     onVibrateToggle: (Boolean) -> Unit,
     onWarningToggle: (Boolean) -> Unit,
     onDefaultPrepChange: (Int) -> Unit,
@@ -85,7 +91,7 @@ fun SettingsBottomSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("الإعدادات", style = MaterialTheme.typography.headlineMedium)
+            Text(tr("الإعدادات", "Settings"), style = MaterialTheme.typography.headlineMedium)
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -112,12 +118,15 @@ fun SettingsBottomSheet(
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Archery Player • الإصدار $versionName",
+                            text = tr("Archery Player • الإصدار $versionName", "Archery Player • v$versionName"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "وضع محلي بدون تسجيل • $playersCount لاعب • $roundsCount جولة • $totalArrows سهم",
+                            text = tr(
+                                "وضع محلي بدون تسجيل • $playersCount لاعب • $roundsCount جولة • $totalArrows سهم",
+                                "Local offline mode • $playersCount players • $roundsCount rounds • $totalArrows arrows"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -125,25 +134,47 @@ fun SettingsBottomSheet(
                 }
             }
 
-            SettingsSectionHeader(icon = Icons.Rounded.Palette, title = "المظهر والألوان")
+            SettingsSectionHeader(
+                icon = Icons.Rounded.Language,
+                title = tr("اللغة / Language", "Language / اللغة")
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLanguage.entries.forEach { lang ->
+                    FilterChip(
+                        selected = appSettings.appLanguage == lang,
+                        onClick = { onAppLanguageChange(lang) },
+                        label = {
+                            Text(
+                                text = if (lang == AppLanguage.ARABIC) "العربية (أساسي)" else lang.labelNative
+                            )
+                        },
+                        modifier = Modifier.testTag("language_chip_${lang.code}")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SettingsSectionHeader(icon = Icons.Rounded.Palette, title = tr("المظهر والألوان", "Appearance & Theme"))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
                     FilterChip(
                         selected = appSettings.themeMode == mode,
                         onClick = { onThemeModeChange(mode) },
-                        label = { Text(mode.labelAr) },
+                        label = { Text(tr(mode.labelAr, mode.labelEn)) },
                         modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}")
                     )
                 }
             }
 
             SettingSwitchRow(
-                title = "ألوان النظام الديناميكية",
+                title = tr("ألوان النظام الديناميكية", "Dynamic System Colors"),
                 subtitle = if (dynamicSupported) {
-                    "مزامنة ألوان التطبيق مع خلفية جهازك (Material You)."
+                    tr("مزامنة ألوان التطبيق مع خلفية جهازك (Material You).", "Match app palette to your wallpaper (Material You).")
                 } else {
-                    "تتوفر هذه الميزة على Android 12 أو أحدث."
+                    tr("تتوفر هذه الميزة على Android 12 أو أحدث.", "Available on Android 12 and newer.")
                 },
                 checked = appSettings.dynamicColorEnabled && dynamicSupported,
                 enabled = dynamicSupported,
@@ -153,34 +184,50 @@ fun SettingsBottomSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            SettingsSectionHeader(icon = Icons.Rounded.Timer, title = "مؤقت البطولات والصفارات")
+            SettingsSectionHeader(icon = Icons.Rounded.Timer, title = tr("مؤقت البطولات والصفارات", "Tournament Timer & Whistles"))
 
             SettingSwitchRow(
-                title = "صوت صافرة البطولات",
-                subtitle = "صفارتان للتجهيز، صفارة للبداية، وثلاث للنهاية.",
-                checked = appSettings.timerSoundEnabled,
+                title = tr("صوت صافرة البطولات", "Tournament Whistle Sound"),
+                subtitle = tr("صفارتان للتجهيز، صفارة للبداية، وثلاث للنهاية.", "2 whistles for prep, 1 to start, 3 to stop."),
+                checked = appSettings.timerSoundEnabled && appSettings.whistleType != WhistleType.MUTED,
                 onCheckedChange = onSoundToggle,
                 testTag = "timer_sound_switch"
             )
 
+            Text(
+                text = tr("نوع الصفارة", "Whistle Profile"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(WhistleType.entries) { type ->
+                    FilterChip(
+                        selected = appSettings.whistleType == type,
+                        onClick = { onWhistleTypeChange(type) },
+                        label = { Text(type.labelAr) },
+                        modifier = Modifier.testTag("settings_whistle_${type.name.lowercase()}")
+                    )
+                }
+            }
+
             SettingSwitchRow(
-                title = "اهتزاز عند تغيير المرحلة",
-                subtitle = "اهتزاز متزامن مع كل إشارة صفارة.",
+                title = tr("اهتزاز عند تغيير المرحلة", "Vibrate on Phase Change"),
+                subtitle = tr("اهتزاز متزامن مع كل إشارة صفارة.", "Haptic pulse synchronized with each whistle."),
                 checked = appSettings.timerVibrateEnabled,
                 onCheckedChange = onVibrateToggle,
                 testTag = "timer_vibrate_switch"
             )
 
             SettingSwitchRow(
-                title = "تنبيه اقتراب انتهاء الوقت",
-                subtitle = "إصدار صفارة تحذير عند الوصول لوقت الإنذار.",
+                title = tr("تنبيه اقتراب انتهاء الوقت", "Low-Time Warning"),
+                subtitle = tr("إصدار صفارة تحذير عند الوصول لوقت الإنذار.", "Trigger warning alert when time is running low."),
                 checked = appSettings.timerWarningEnabled,
                 onCheckedChange = onWarningToggle,
                 testTag = "timer_warning_switch"
             )
 
             Text(
-                text = "المدة الافتراضية للتجهيز (ضبط المدرب)",
+                text = tr("المدة الافتراضية للتجهيز (ضبط المدرب)", "Default Prep Time"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -189,13 +236,13 @@ fun SettingsBottomSheet(
                     FilterChip(
                         selected = appSettings.defaultPrepSec == sec,
                         onClick = { onDefaultPrepChange(sec) },
-                        label = { Text("${sec} ث") }
+                        label = { Text("${sec} ${tr("ث", "s")}") }
                     )
                 }
             }
 
             Text(
-                text = "المدة الافتراضية للرمي",
+                text = tr("المدة الافتراضية للرمي", "Default Shooting Time"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -204,13 +251,13 @@ fun SettingsBottomSheet(
                     FilterChip(
                         selected = appSettings.defaultShootSec == sec,
                         onClick = { onDefaultShootChange(sec) },
-                        label = { Text("${sec} ث") }
+                        label = { Text("${sec} ${tr("ث", "s")}") }
                     )
                 }
             }
 
             Text(
-                text = "الوقت الافتراضي للإنذار المتبقي",
+                text = tr("الوقت الافتراضي للإنذار المتبقي", "Default Warning Threshold"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -219,54 +266,37 @@ fun SettingsBottomSheet(
                     FilterChip(
                         selected = appSettings.defaultWarningSec == sec,
                         onClick = { onDefaultWarningChange(sec) },
-                        label = { Text("${sec} ث") }
+                        label = { Text("${sec} ${tr("ث", "s")}") }
                     )
                 }
             }
 
             SettingSwitchRow(
-                title = "كلام الكابتن التلقائي (صوت ناطق)",
-                subtitle = "يتكلم الكابتن بالعربية تلقائياً بعد الوقت المحدد بدلاً من الصفارة.",
+                title = tr("كلام الكابتن التلقائي (صوت ناطق)", "Captain Voice Callouts"),
+                subtitle = tr(
+                    "المفعّل حالياً: ${appSettings.captainCues.count { it.enabled }} من ${appSettings.captainCues.size} تنبيهات — أضف أو عدّل عدة مرات من شاشة المؤقت.",
+                    "Active cues: ${appSettings.captainCues.count { it.enabled }} / ${appSettings.captainCues.size} — edit multiple cues in the Timer screen."
+                ),
                 checked = appSettings.captainCueEnabled,
                 onCheckedChange = onCaptainCueToggle,
                 testTag = "settings_captain_cue_switch"
             )
-            if (appSettings.captainCueEnabled) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf(30 to "30ث", 60 to "1 د", 90 to "1:30", 120 to "2 د", 180 to "3 د")) { (sec, label) ->
-                        FilterChip(
-                            selected = appSettings.captainCueAfterSec == sec,
-                            onClick = { onCaptainCueAfterChange(sec) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
-                        FilterChip(
-                            selected = appSettings.captainCueMessage.trim() == preset,
-                            onClick = { onCaptainCueMessageChange(preset) },
-                            label = { Text(preset) }
-                        )
-                    }
-                }
-            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            SettingsSectionHeader(icon = Icons.Rounded.PictureAsPdf, title = "تقارير PDF والمشاركة")
+            SettingsSectionHeader(icon = Icons.Rounded.PictureAsPdf, title = tr("تقارير PDF والمشاركة", "PDF Reports & Sharing"))
 
             SettingSwitchRow(
-                title = "مشاركة تلقائية كـ PDF بعد الحفظ",
-                subtitle = "يفتح نافذة المشاركة مباشرة بعد حفظ كل جولة.",
+                title = tr("مشاركة تلقائية كـ PDF بعد الحفظ", "Auto-Share PDF After Saving"),
+                subtitle = tr("يفتح نافذة المشاركة مباشرة بعد حفظ كل جولة.", "Opens the share sheet right after saving a round."),
                 checked = appSettings.autoSharePdfEnabled,
                 onCheckedChange = onAutoSharePdfToggle,
                 testTag = "auto_share_pdf_switch"
             )
 
             SettingSwitchRow(
-                title = "تضمين صورة اللاعب في PDF افتراضياً",
-                subtitle = "يمكنك دائماً تغيير هذا الخيار عند مشاركة أي تقرير.",
+                title = tr("تضمين صورة اللاعب في PDF افتراضياً", "Include Player Photo in PDF by Default"),
+                subtitle = tr("يمكنك دائماً تغيير هذا الخيار عند مشاركة أي تقرير.", "You can always toggle this when exporting any report."),
                 checked = appSettings.includePhotoInPdfDefault,
                 onCheckedChange = onIncludePhotoInPdfToggle,
                 testTag = "include_photo_pdf_switch"
@@ -274,11 +304,11 @@ fun SettingsBottomSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            SettingsSectionHeader(icon = Icons.Rounded.Tune, title = "إعدادات إضافية")
+            SettingsSectionHeader(icon = Icons.Rounded.Tune, title = tr("إعدادات إضافية", "Additional Options"))
 
             SettingSwitchRow(
-                title = "اهتزاز لوحة تسجيل النقاط",
-                subtitle = "استجابة لمسية عند تسجيل كل سهم أو حذف نقطة.",
+                title = tr("اهتزاز لوحة تسجيل النقاط", "Scoring Keypad Haptics"),
+                subtitle = tr("استجابة لمسية عند تسجيل كل سهم أو حذف نقطة.", "Tactile feedback when recording or deleting arrows."),
                 checked = appSettings.scoringHapticsEnabled,
                 onCheckedChange = onScoringHapticsToggle,
                 testTag = "scoring_haptics_switch"

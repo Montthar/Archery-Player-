@@ -1,10 +1,26 @@
 package com.example.data
 
-enum class ThemeMode(val labelAr: String) {
-    SYSTEM("لون النظام"),
-    LIGHT("فاتح"),
-    DARK("داكن")
+enum class ThemeMode(val labelAr: String, val labelEn: String) {
+    SYSTEM("لون النظام", "System"),
+    LIGHT("فاتح", "Light"),
+    DARK("داكن", "Dark")
 }
+
+enum class AppLanguage(val code: String, val labelNative: String, val isRtl: Boolean) {
+    ARABIC("ar", "العربية", true),
+    ENGLISH("en", "English", false);
+
+    companion object {
+        fun safeFrom(raw: String?): AppLanguage =
+            entries.firstOrNull { it.name == raw || it.code == raw } ?: ARABIC
+    }
+}
+
+val LocalAppLanguage = androidx.compose.runtime.compositionLocalOf { AppLanguage.ARABIC }
+
+@androidx.compose.runtime.Composable
+fun tr(ar: String, en: String): String =
+    if (LocalAppLanguage.current == AppLanguage.ENGLISH) en else ar
 
 enum class RoundType(val labelAr: String, val shortAr: String) {
     INDOOR_18M("داخلي 18م", "18م"),
@@ -19,10 +35,10 @@ enum class RoundType(val labelAr: String, val shortAr: String) {
     }
 }
 
-enum class TargetFaceType(val labelAr: String) {
-    FULL_10_RING("وجه كامل (10 حلقات)"),
-    INNER_5_RING("وجه مصغر (6-10)"),
-    THREE_SPOT("ثلاثي (Vegas 3-Spot)");
+enum class TargetFaceType(val labelAr: String, val labelEn: String) {
+    FULL_10_RING("وجه كامل (10 حلقات)", "Full 10-Ring"),
+    INNER_5_RING("وجه مصغر (6-10)", "Inner 5-Ring (6-10)"),
+    THREE_SPOT("ثلاثي (Vegas 3-Spot)", "Vegas 3-Spot");
 
     companion object {
         fun safeFrom(raw: String?): TargetFaceType =
@@ -96,6 +112,7 @@ data class ArcheryRound(
     val notes: String = "",
     val endsScores: List<String> = emptyList(),
     val arrowHits: List<String> = emptyList(),
+    val endNotes: List<String> = emptyList(),
     val createdAtMillis: Long = 0L,
     val updatedAtMillis: Long = 0L
 ) {
@@ -103,6 +120,8 @@ data class ArcheryRound(
         get() = endsScores.map { line ->
             if (line.isBlank()) emptyList() else line.split(",").filter { it.isNotBlank() }
         }
+
+    fun noteForEnd(index: Int): String = endNotes.getOrNull(index).orEmpty()
 }
 
 data class BowProfile(
@@ -160,7 +179,8 @@ data class ActiveSession(
     val bowName: String,
     val notes: String = "",
     val ends: List<List<ArrowShot>> = emptyList(),
-    val currentEnd: List<ArrowShot> = emptyList()
+    val currentEnd: List<ArrowShot> = emptyList(),
+    val endNotes: Map<Int, String> = emptyMap()
 ) {
     val allRecordedArrows: List<ArrowShot>
         get() = ends.flatten() + currentEnd
@@ -282,3 +302,32 @@ fun parseHitTriple(raw: String): Triple<Float, Float, String>? {
 }
 
 val ALL_SCORE_TOKENS = listOf("X", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "M")
+
+private const val END_NOTES_SEPARATOR = "\u001E"
+
+fun encodeEndNotes(notes: List<String>): String =
+    notes.joinToString(END_NOTES_SEPARATOR) {
+        it.replace(END_NOTES_SEPARATOR, " ").replace("\n", " ").trim().take(200)
+    }
+
+fun decodeEndNotes(encoded: String): List<String> =
+    if (encoded.isEmpty()) emptyList() else encoded.split(END_NOTES_SEPARATOR)
+
+val QUICK_END_NOTE_PRESETS = listOf(
+    "كمل لعب",
+    "صارت له إصابة",
+    "توقف مؤقت",
+    "رياح قوية",
+    "تعديل معدة"
+)
+
+val QUICK_END_NOTE_PRESETS_EN = listOf(
+    "Continued shooting",
+    "Minor injury",
+    "Paused",
+    "Strong wind",
+    "Gear adjustment"
+)
+
+fun endNotePresetsFor(language: AppLanguage): List<String> =
+    if (language == AppLanguage.ENGLISH) QUICK_END_NOTE_PRESETS_EN else QUICK_END_NOTE_PRESETS

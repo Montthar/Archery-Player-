@@ -127,6 +127,7 @@ class ArcheryRepository(private val dao: ArcheryDao) {
                     notes = it.notes,
                     endsScores = if (it.endsScoresEncoded.isBlank()) emptyList() else it.endsScoresEncoded.split("\n"),
                     arrowHits = if (it.arrowHitsEncoded.isBlank()) emptyList() else it.arrowHitsEncoded.split(";"),
+                    endNotes = decodeEndNotes(it.endNotesEncoded),
                     createdAtMillis = it.createdAtMillis,
                     updatedAtMillis = it.updatedAtMillis
                 )
@@ -137,6 +138,7 @@ class ArcheryRepository(private val dao: ArcheryDao) {
         val endsToSave = session.allEndsForDisplay.take(36)
         val endsScores = endsToSave.joinToString("\n") { end -> end.joinToString(",") { it.token } }
         val arrowHits = endsToSave.flatten().mapNotNull { it.toHitStringOrNull() }.take(432).joinToString(";")
+        val endNotesList = endsToSave.indices.map { idx -> session.endNotes[idx].orEmpty() }
         val now = System.currentTimeMillis()
         dao.upsertRound(
             RoundEntity(
@@ -161,6 +163,7 @@ class ArcheryRepository(private val dao: ArcheryDao) {
                 notes = session.notes.trim().take(300),
                 endsScoresEncoded = endsScores,
                 arrowHitsEncoded = arrowHits,
+                endNotesEncoded = encodeEndNotes(endNotesList),
                 createdAtMillis = now,
                 updatedAtMillis = now
             )
@@ -210,6 +213,18 @@ class ArcheryRepository(private val dao: ArcheryDao) {
             endsScoresEncoded = encoded,
             updatedAt = System.currentTimeMillis()
         )
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun updateRoundEndNotes(
+        roundId: String,
+        endNotes: List<String>
+    ): Result<Unit> = try {
+        dao.updateRoundEndNotes(roundId, encodeEndNotes(endNotes), System.currentTimeMillis())
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e

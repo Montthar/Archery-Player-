@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,11 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.CaptainCueItem
 import com.example.ui.theme.ArcheryAmber
 import com.example.ui.theme.ArcheryCrimson
 import com.example.ui.theme.ArcheryEmerald
@@ -72,8 +76,10 @@ import com.example.ui.theme.TimerDisplayStyle
 import com.example.util.CaptainVoiceSpeaker
 import com.example.util.WhistleSoundPlayer
 import com.example.util.WhistleSoundPlayer.SignalType
+import com.example.util.WhistleSoundPlayer.WhistleType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 enum class TimerPhase(val labelAr: String) {
     READY("جاهز على خط الانتظار"),
@@ -83,55 +89,58 @@ enum class TimerPhase(val labelAr: String) {
     FINISHED("انتهى الوقت (3 صفارات)")
 }
 
+private const val MAX_CAPTAIN_CUES = 8
+
 @Composable
 fun TimerScreen(
     soundEnabled: Boolean,
+    whistleType: WhistleType = WhistleType.PEA_WHISTLE,
     vibrateEnabled: Boolean,
     warningEnabled: Boolean = true,
     defaultPrepSec: Int = 10,
     defaultShootSec: Int = 120,
     defaultWarningSec: Int = 30,
     captainCueEnabled: Boolean = true,
-    captainCueAfterSec: Int = 60,
-    captainCueMessage: String = "",
+    captainCues: List<CaptainCueItem> = listOf(CaptainCueItem(id = "default_1", afterSec = 60)),
+    onWhistleTypeChange: (WhistleType) -> Unit = {},
     onUpdateDefaults: (prepSec: Int, shootSec: Int, warningSec: Int) -> Unit = { _, _, _ -> },
-    onCaptainCueChange: (enabled: Boolean, afterSec: Int) -> Unit = { _, _ -> },
-    onCaptainCueMessageChange: (String) -> Unit = {}
+    onCaptainCueEnabledChange: (Boolean) -> Unit = {},
+    onCaptainCuesChange: (List<CaptainCueItem>) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shootPresets = remember { listOf(90 to "90ث", 120 to "120ث", 180 to "180ث", 240 to "240ث") }
     val prepPresets = remember { listOf(10, 15, 20, 30) }
     val warnPresets = remember { listOf(15, 20, 30, 45) }
-    val captainCuePresets = remember {
-        listOf(30 to "30ث", 60 to "1 د", 90 to "1:30", 120 to "2 د", 180 to "3 د")
-    }
+    val cuePresets = remember { listOf(30 to "30ث", 60 to "1 د", 90 to "1:30", 120 to "2 د", 180 to "3 د") }
 
+    var selectedWhistle by remember(whistleType) { mutableStateOf(whistleType) }
     var prepDurationSec by remember(defaultPrepSec) { mutableIntStateOf(defaultPrepSec) }
     var shootDurationSec by remember(defaultShootSec) { mutableIntStateOf(defaultShootSec) }
     var warningSec by remember(defaultWarningSec) { mutableIntStateOf(defaultWarningSec) }
     var cueEnabled by remember(captainCueEnabled) { mutableStateOf(captainCueEnabled) }
-    var cueAfterSec by remember(captainCueAfterSec) { mutableIntStateOf(captainCueAfterSec) }
-    var cueMessage by remember(captainCueMessage) { mutableStateOf(captainCueMessage) }
+    var cuesList by remember(captainCues) { mutableStateOf(captainCues) }
+
     var warningTriggered by remember { mutableStateOf(false) }
-    var captainCueTriggered by remember { mutableStateOf(false) }
-
-    val resolvedCaptainPhrase = cueMessage.trim().ifBlank {
-        CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)
-    }
-
-    LaunchedEffect(Unit) {
-        CaptainVoiceSpeaker.warmUp(context)
-    }
+    var triggeredCueIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var remainingSec by remember { mutableIntStateOf(defaultShootSec) }
     var phase by remember { mutableStateOf(TimerPhase.READY) }
     var isRunning by remember { mutableStateOf(false) }
 
+    val effectiveSoundOn = soundEnabled && selectedWhistle != WhistleType.MUTED
+    val activeCuesSorted = remember(cuesList, shootDurationSec) {
+        cuesList.filter { it.enabled && it.afterSec in 1 until shootDurationSec }.sortedBy { it.afterSec }
+    }
+
     // Unit converter state
     var lbsInput by remember { mutableStateOf("36") }
     var metersInput by remember { mutableStateOf("70") }
     var inchesInput by remember { mutableStateOf("28") }
+
+    LaunchedEffect(Unit) {
+        CaptainVoiceSpeaker.warmUp(context)
+    }
 
     LaunchedEffect(
         isRunning,
@@ -141,8 +150,10 @@ fun TimerScreen(
         warningSec,
         warningEnabled,
         cueEnabled,
-        cueAfterSec,
-        cueMessage
+        cuesList,
+        selectedWhistle,
+        effectiveSoundOn,
+        vibrateEnabled
     ) {
         if (!isRunning) return@LaunchedEffect
         while (isRunning && remainingSec > 0) {
@@ -152,43 +163,50 @@ fun TimerScreen(
                 phase = TimerPhase.SHOOT
                 remainingSec = shootDurationSec
                 warningTriggered = false
-                captainCueTriggered = false
+                triggeredCueIds = emptySet()
                 scope.launch {
-                    WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, soundEnabled, vibrateEnabled)
+                    WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, effectiveSoundOn, vibrateEnabled, selectedWhistle)
                 }
             } else if (phase == TimerPhase.SHOOT || phase == TimerPhase.WARNING) {
                 val elapsedShootSec = shootDurationSec - remainingSec
-                val shouldFireCaptainCue = cueEnabled &&
-                    !captainCueTriggered &&
-                    cueAfterSec in 1 until shootDurationSec &&
-                    elapsedShootSec == cueAfterSec
+                val dueCues = if (cueEnabled) {
+                    cuesList.filter { cue ->
+                        cue.enabled &&
+                            cue.afterSec in 1 until shootDurationSec &&
+                            cue.afterSec == elapsedShootSec &&
+                            cue.id !in triggeredCueIds
+                    }
+                } else emptyList()
+
+                if (dueCues.isNotEmpty()) {
+                    triggeredCueIds = triggeredCueIds + dueCues.map { it.id }
+                    val combinedSpeech = dueCues.joinToString("، ") { cue ->
+                        cue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec) }
+                    }
+                    CaptainVoiceSpeaker.speak(context, combinedSpeech, soundEnabled = true, vibrateEnabled = vibrateEnabled)
+                }
+
                 val shouldFireWarning = warningEnabled &&
                     !warningTriggered &&
                     phase == TimerPhase.SHOOT &&
                     remainingSec == warningSec &&
                     shootDurationSec > warningSec + 3
 
-                if (shouldFireCaptainCue) {
-                    captainCueTriggered = true
-                    val spokenText = cueMessage.trim().ifBlank {
-                        CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)
-                    }
-                    CaptainVoiceSpeaker.speak(context, spokenText, soundEnabled, vibrateEnabled)
-                }
                 if (shouldFireWarning) {
                     warningTriggered = true
                     phase = TimerPhase.WARNING
-                    if (!shouldFireCaptainCue) {
+                    if (dueCues.isEmpty()) {
                         scope.launch {
-                            WhistleSoundPlayer.playSignal(context, SignalType.WARNING_ONE, soundEnabled, vibrateEnabled)
+                            WhistleSoundPlayer.playSignal(context, SignalType.WARNING_ONE, effectiveSoundOn, vibrateEnabled, selectedWhistle)
                         }
                     }
                 }
+
                 if (remainingSec == 0) {
                     phase = TimerPhase.FINISHED
                     isRunning = false
                     scope.launch {
-                        WhistleSoundPlayer.playSignal(context, SignalType.STOP_THREE, soundEnabled, vibrateEnabled)
+                        WhistleSoundPlayer.playSignal(context, SignalType.STOP_THREE, effectiveSoundOn, vibrateEnabled, selectedWhistle)
                     }
                 }
             }
@@ -292,25 +310,29 @@ fun TimerScreen(
                         }
                     }
 
-                    if (cueEnabled && cueAfterSec in 1 until shootDurationSec) {
+                    if (cueEnabled && activeCuesSorted.isNotEmpty()) {
                         val elapsed = (shootDurationSec - remainingSec).coerceAtLeast(0)
+                        val doneCount = activeCuesSorted.count { it.id in triggeredCueIds }
+                        val nextCue = activeCuesSorted.firstOrNull { it.id !in triggeredCueIds }
                         val cueBadgeText = when {
-                            captainCueTriggered -> "✓ تحدث الكابتن: \"$resolvedCaptainPhrase\""
+                            nextCue == null -> "✓ اكتملت تنبيهات الكابتن (${activeCuesSorted.size}/${activeCuesSorted.size})"
                             phase == TimerPhase.SHOOT || phase == TimerPhase.WARNING -> {
-                                val secUntilCue = (cueAfterSec - elapsed).coerceAtLeast(0)
-                                "كلام الكابتن خلال %d:%02d: \"$resolvedCaptainPhrase\"".format(secUntilCue / 60, secUntilCue % 60)
+                                val secUntil = (nextCue.afterSec - elapsed).coerceAtLeast(0)
+                                val msgPreview = nextCue.message.trim().ifBlank { CaptainVoiceSpeaker.defaultSpokenMessage(nextCue.afterSec) }
+                                "التنبيه القادم (${doneCount + 1}/${activeCuesSorted.size}) خلال %d:%02d — \"$msgPreview\""
+                                    .format(secUntil / 60, secUntil % 60)
                             }
-                            else -> "كلام الكابتن بعد ${formatDurationAr(cueAfterSec)}: \"$resolvedCaptainPhrase\""
+                            else -> "مجدول ${activeCuesSorted.size} تنبيهات صوتية للكابتن (أولها بعد ${formatDurationAr(nextCue.afterSec)})"
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (captainCueTriggered) ArcheryEmerald.copy(alpha = 0.22f) else ArcheryGold.copy(alpha = 0.18f),
+                            color = if (nextCue == null) ArcheryEmerald.copy(alpha = 0.22f) else ArcheryGold.copy(alpha = 0.18f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = cueBadgeText,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (captainCueTriggered) ArcheryEmerald else ArcheryGold,
+                                color = if (nextCue == null) ArcheryEmerald else ArcheryGold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
@@ -327,10 +349,10 @@ fun TimerScreen(
                                     phase = TimerPhase.PREP
                                     remainingSec = prepDurationSec
                                     warningTriggered = false
-                                    captainCueTriggered = false
+                                    triggeredCueIds = emptySet()
                                     isRunning = true
                                     scope.launch {
-                                        WhistleSoundPlayer.playSignal(context, SignalType.PREP_TWO, soundEnabled, vibrateEnabled)
+                                        WhistleSoundPlayer.playSignal(context, SignalType.PREP_TWO, effectiveSoundOn, vibrateEnabled, selectedWhistle)
                                     }
                                 } else {
                                     isRunning = !isRunning
@@ -364,9 +386,9 @@ fun TimerScreen(
                                     phase = TimerPhase.SHOOT
                                     remainingSec = shootDurationSec
                                     warningTriggered = false
-                                    captainCueTriggered = false
+                                    triggeredCueIds = emptySet()
                                     scope.launch {
-                                        WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, soundEnabled, vibrateEnabled)
+                                        WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, effectiveSoundOn, vibrateEnabled, selectedWhistle)
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -382,7 +404,7 @@ fun TimerScreen(
                                 phase = TimerPhase.READY
                                 remainingSec = shootDurationSec
                                 warningTriggered = false
-                                captainCueTriggered = false
+                                triggeredCueIds = emptySet()
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -393,7 +415,7 @@ fun TimerScreen(
                         }
                     }
 
-                    // Quick Whistle Sound Test Bar (Tournament signals)
+                    // Whistle Type Selector + Quick Test Bar
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = LightHeroCardSurface,
@@ -407,13 +429,52 @@ fun TimerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = ArcheryGold, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = if (selectedWhistle == WhistleType.MUTED) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    contentDescription = null,
+                                    tint = if (selectedWhistle == WhistleType.MUTED) ArcheryCrimson else ArcheryGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
-                                    text = "اختبار صافرة البطولات",
+                                    text = "نوع الصفارة والاختبار",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White
                                 )
                             }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(WhistleType.entries) { type ->
+                                    val selected = selectedWhistle == type
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            selectedWhistle = type
+                                            onWhistleTypeChange(type)
+                                            if (type != WhistleType.MUTED) {
+                                                scope.launch {
+                                                    WhistleSoundPlayer.playSignal(context, SignalType.WARNING_ONE, true, false, type)
+                                                }
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                text = type.labelAr,
+                                                color = if (selected) Color(0xFF0F172A) else Color.White
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("whistle_type_${type.name.lowercase()}")
+                                    )
+                                }
+                            }
+
+                            if (selectedWhistle == WhistleType.MUTED) {
+                                Text(
+                                    text = "تم منع صوت الصفارة — سيعمل الاهتزاز فقط إن كان مفعّلاً.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ArcheryAmber
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -423,7 +484,8 @@ fun TimerScreen(
                                     color = ArcheryAmber,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
-                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.PREP_TWO, true, vibrateEnabled) }
+                                        val testType = if (selectedWhistle == WhistleType.MUTED) WhistleType.MUTED else selectedWhistle
+                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.PREP_TWO, testType != WhistleType.MUTED, vibrateEnabled, testType) }
                                     }
                                 )
                                 WhistleTestButton(
@@ -431,20 +493,20 @@ fun TimerScreen(
                                     color = ArcheryEmerald,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
-                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, true, vibrateEnabled) }
+                                        val testType = if (selectedWhistle == WhistleType.MUTED) WhistleType.MUTED else selectedWhistle
+                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.START_ONE, testType != WhistleType.MUTED, vibrateEnabled, testType) }
                                     }
                                 )
                                 WhistleTestButton(
-                                    label = "كلام الكابتن",
+                                    label = "الكابتن",
                                     color = ArcheryGold,
-                                    modifier = Modifier.weight(1.2f),
+                                    modifier = Modifier.weight(1.1f),
                                     onClick = {
-                                        CaptainVoiceSpeaker.speak(
-                                            context = context,
-                                            message = resolvedCaptainPhrase,
-                                            soundEnabled = true,
-                                            vibrateEnabled = vibrateEnabled
-                                        )
+                                        val firstCue = activeCuesSorted.firstOrNull() ?: cuesList.firstOrNull()
+                                        val phrase = firstCue?.message?.trim()?.ifBlank {
+                                            CaptainVoiceSpeaker.defaultSpokenMessage(firstCue.afterSec)
+                                        } ?: CaptainVoiceSpeaker.defaultSpokenMessage(60)
+                                        CaptainVoiceSpeaker.speak(context, phrase, soundEnabled = true, vibrateEnabled = vibrateEnabled)
                                     }
                                 )
                                 WhistleTestButton(
@@ -452,7 +514,8 @@ fun TimerScreen(
                                     color = ArcheryCrimson,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
-                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.STOP_THREE, true, vibrateEnabled) }
+                                        val testType = if (selectedWhistle == WhistleType.MUTED) WhistleType.MUTED else selectedWhistle
+                                        scope.launch { WhistleSoundPlayer.playSignal(context, SignalType.STOP_THREE, testType != WhistleType.MUTED, vibrateEnabled, testType) }
                                     }
                                 )
                             }
@@ -462,7 +525,7 @@ fun TimerScreen(
             }
         }
 
-        // Coach Timer Adjustment Panel
+        // Coach Timer & Multi-Cue Captain Voice Panel
         item {
             Card(
                 modifier = Modifier
@@ -475,17 +538,17 @@ fun TimerScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("إعدادات المدرب للأوقات", style = MaterialTheme.typography.titleMedium)
+                    Text("إعدادات المدرب وكلام الكابتن", style = MaterialTheme.typography.titleMedium)
 
-                    // Captain automatic elapsed-time sound cue panel
+                    // Multi-Cue Captain Voice Card
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -500,11 +563,11 @@ fun TimerScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "كلام الكابتن التلقائي (صوت ناطق)",
+                                        text = "تنبيهات الكابتن الصوتية (${cuesList.count { it.enabled }}/${cuesList.size})",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "يتكلم الكابتن بالعربية بعد الوقت المحدد بدلاً من الصفارة.",
+                                        text = "أضف صوت الكابتن مرة أو 3 أو 4 مرات بأوقات وكلمات مختلفة.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -513,96 +576,66 @@ fun TimerScreen(
                                     checked = cueEnabled,
                                     onCheckedChange = { enabled ->
                                         cueEnabled = enabled
-                                        captainCueTriggered = false
-                                        onCaptainCueChange(enabled, cueAfterSec)
+                                        triggeredCueIds = emptySet()
+                                        onCaptainCueEnabledChange(enabled)
                                     },
                                     modifier = Modifier.testTag("captain_cue_switch")
                                 )
                             }
 
                             if (cueEnabled) {
-                                CoachTimeStepper(
-                                    label = "يتكلم الكابتن بعد مرور",
-                                    seconds = cueAfterSec,
-                                    step = 10,
-                                    min = 5,
-                                    max = (shootDurationSec - 5).coerceAtLeast(5),
-                                    displayFormatter = ::formatDurationAr,
-                                    onValueChange = { newVal ->
-                                        cueAfterSec = newVal
-                                        captainCueTriggered = false
-                                        onCaptainCueChange(cueEnabled, newVal)
-                                    }
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(captainCuePresets) { (sec, label) ->
-                                        FilterChip(
-                                            selected = cueAfterSec == sec,
-                                            onClick = {
-                                                cueAfterSec = sec
-                                                captainCueTriggered = false
-                                                onCaptainCueChange(cueEnabled, sec)
-                                            },
-                                            label = { Text(label) },
-                                            modifier = Modifier.testTag("captain_cue_preset_$sec")
-                                        )
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = cueMessage,
-                                    onValueChange = { newText ->
-                                        val trimmed = newText.take(120)
-                                        cueMessage = trimmed
-                                        onCaptainCueMessageChange(trimmed)
-                                    },
-                                    label = { Text("ماذا يقول الكابتن؟") },
-                                    placeholder = { Text(CaptainVoiceSpeaker.defaultSpokenMessage(cueAfterSec)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("captain_cue_message_input")
-                                )
-
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
-                                        FilterChip(
-                                            selected = cueMessage.trim() == preset,
-                                            onClick = {
-                                                cueMessage = preset
-                                                onCaptainCueMessageChange(preset)
-                                            },
-                                            label = { Text(preset) }
-                                        )
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        CaptainVoiceSpeaker.speak(
-                                            context = context,
-                                            message = resolvedCaptainPhrase,
-                                            soundEnabled = true,
-                                            vibrateEnabled = vibrateEnabled
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("test_captain_voice_button")
-                                ) {
-                                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("سماع كلام الكابتن الآن")
-                                }
-
-                                if (cueAfterSec >= shootDurationSec) {
-                                    Text(
-                                        text = "اختر وقتاً أقل من مدة الرماية (${shootDurationSec}ث) حتى يتكلم الكابتن تلقائياً.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
+                                cuesList.forEachIndexed { idx, cue ->
+                                    CaptainCueEditorCard(
+                                        index = idx,
+                                        cue = cue,
+                                        maxSec = (shootDurationSec - 5).coerceAtLeast(10),
+                                        presets = cuePresets,
+                                        onUpdate = { updated ->
+                                            val newList = cuesList.toMutableList().apply { set(idx, updated) }
+                                            cuesList = newList
+                                            triggeredCueIds = triggeredCueIds - updated.id
+                                            onCaptainCuesChange(newList)
+                                        },
+                                        onDelete = {
+                                            val newList = cuesList.filterIndexed { i, _ -> i != idx }
+                                            cuesList = newList
+                                            onCaptainCuesChange(newList)
+                                        },
+                                        onTestSpeak = {
+                                            val text = cue.message.trim().ifBlank {
+                                                CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec)
+                                            }
+                                            CaptainVoiceSpeaker.speak(context, text, soundEnabled = true, vibrateEnabled = vibrateEnabled)
+                                        }
                                     )
+                                }
+
+                                if (cuesList.size < MAX_CAPTAIN_CUES) {
+                                    Button(
+                                        onClick = {
+                                            val lastSec = cuesList.maxOfOrNull { it.afterSec } ?: 0
+                                            val maxAllowed = (shootDurationSec - 5).coerceAtLeast(15)
+                                            val nextSec = (lastSec + 30).coerceIn(15, maxAllowed)
+                                            val newCue = CaptainCueItem(
+                                                id = UUID.randomUUID().toString().take(8),
+                                                afterSec = nextSec,
+                                                message = "",
+                                                enabled = true
+                                            )
+                                            val updatedList = cuesList + newCue
+                                            cuesList = updatedList
+                                            onCaptainCuesChange(updatedList)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("add_captain_cue_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("إضافة تنبيه صوتي جديد للكابتن (${cuesList.size}/$MAX_CAPTAIN_CUES)")
+                                    }
                                 }
                             }
                         }
@@ -656,7 +689,7 @@ fun TimerScreen(
                                     phase = TimerPhase.READY
                                     remainingSec = sec
                                     warningTriggered = false
-                                    captainCueTriggered = false
+                                    triggeredCueIds = emptySet()
                                     onUpdateDefaults(prepDurationSec, sec, warningSec)
                                 },
                                 label = { Text(label) }
@@ -727,6 +760,100 @@ fun TimerScreen(
                         resultLabel = "سنتيمتر (cm)",
                         resultValue = "%.1f".format((inchesInput.toDoubleOrNull() ?: 0.0) * 2.54)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptainCueEditorCard(
+    index: Int,
+    cue: CaptainCueItem,
+    maxSec: Int,
+    presets: List<Pair<Int, String>>,
+    onUpdate: (CaptainCueItem) -> Unit,
+    onDelete: () -> Unit,
+    onTestSpeak: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (cue.enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "#${index + 1}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "بعد ${formatDurationAr(cue.afterSec)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onTestSpeak) {
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = "تجربة الكلام", tint = MaterialTheme.colorScheme.primary)
+                }
+                Switch(
+                    checked = cue.enabled,
+                    onCheckedChange = { onUpdate(cue.copy(enabled = it)) }
+                )
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "حذف التنبيه", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            if (cue.enabled) {
+                CoachTimeStepper(
+                    label = "الوقت بعد البداية",
+                    seconds = cue.afterSec,
+                    step = 10,
+                    min = 5,
+                    max = maxSec,
+                    displayFormatter = ::formatDurationAr,
+                    onValueChange = { onUpdate(cue.copy(afterSec = it)) }
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(presets) { (sec, label) ->
+                        FilterChip(
+                            selected = cue.afterSec == sec,
+                            onClick = { onUpdate(cue.copy(afterSec = sec)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = cue.message,
+                    onValueChange = { onUpdate(cue.copy(message = it.take(120))) },
+                    label = { Text("كلام الكابتن لهذا التنبيه") },
+                    placeholder = { Text(CaptainVoiceSpeaker.defaultSpokenMessage(cue.afterSec)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(CaptainVoiceSpeaker.quickPhrasePresets) { preset ->
+                        FilterChip(
+                            selected = cue.message.trim() == preset,
+                            onClick = { onUpdate(cue.copy(message = preset)) },
+                            label = { Text(preset) }
+                        )
+                    }
                 }
             }
         }
