@@ -98,8 +98,10 @@ import com.example.ui.screens.StatsScreen
 import com.example.ui.screens.TimerScreen
 import com.example.ui.theme.ArcheryPlayerTheme
 import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.util.FirebaseScopeTargetAnalyzer
 import com.example.util.ScorePdfExporter
 import com.example.util.WhistleSoundPlayer.WhistleType
+import com.example.util.configureAppCheck
 import com.example.viewmodel.ArcheryViewModel
 import kotlinx.coroutines.launch
 
@@ -122,6 +124,8 @@ enum class AppTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // STEP 1: Configure Firebase App Check with launch intent before any UI or Firebase calls
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val prefs = remember { ThemePreferences(applicationContext) }
@@ -438,17 +442,23 @@ private fun ArcheryAppShell(
                             },
                             onDiscardSession = viewModel::discardActiveSession
                         )
-                        AppTab.SCOPE -> ScopeScreen(
-                            players = playersList,
-                            selectedPlayer = selectedPlayer,
-                            activeSession = activeSession,
-                            activeBowName = bowsList.firstOrNull { it.active }?.name ?: bowsList.firstOrNull()?.name.orEmpty(),
-                            onSelectPlayer = { viewModel.selectPlayer(it) },
-                            onAddEndConfirmed = { arrows, note, player, face, bowName ->
-                                viewModel.appendEndFromScope(arrows, note, player, face, bowName)
-                                currentTab = AppTab.SCORE
+                        AppTab.SCOPE -> {
+                            val scopeAnalyzer = remember(appSettings.appLanguage) {
+                                FirebaseScopeTargetAnalyzer { appSettings.appLanguage }
                             }
-                        )
+                            ScopeScreen(
+                                players = playersList,
+                                selectedPlayer = selectedPlayer,
+                                activeSession = activeSession,
+                                activeBowName = bowsList.firstOrNull { it.active }?.name ?: bowsList.firstOrNull()?.name.orEmpty(),
+                                analyzer = scopeAnalyzer,
+                                onSelectPlayer = { viewModel.selectPlayer(it) },
+                                onAddEndConfirmed = { arrows, note, player, face, bowName ->
+                                    viewModel.appendEndFromScope(arrows, note, player, face, bowName)
+                                    currentTab = AppTab.SCORE
+                                }
+                            )
+                        }
                         AppTab.HISTORY -> HistoryScreen(
                             selectedPlayer = selectedPlayer,
                             roundsState = roundsState,
