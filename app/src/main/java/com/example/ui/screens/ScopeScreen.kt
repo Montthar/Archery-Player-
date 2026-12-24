@@ -230,14 +230,14 @@ fun ScopeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tr("تصوير الهدف مباشرة", "Snap & Send Target"),
+                                text = tr("تصوير الهدف مباشرة (بدون نت)", "Snap & Send Target (Offline)"),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = Color.White
                             )
                             Text(
                                 text = tr(
-                                    "صوّر الهدف فقط — التطبيق يتعرف على نوع الهدف ويضيف الإرسال فوراً للتسجيل.",
-                                    "Just snap the target — the app auto-detects the target type and sends the end straight to scoring."
+                                    "يعمل بالكامل بدون إنترنت — صوّر الهدف وسيتعرف على نوعه ويضيف الأسهم مباشرة للإرسال.",
+                                    "Works 100% offline — snap the target to auto-detect its type and send arrows straight to your end."
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFCBD5E1)
@@ -412,8 +412,8 @@ fun ScopeScreen(
                                             CircularProgressIndicator(color = ArcheryGold)
                                             Text(
                                                 text = tr(
-                                                    "جاري تحديد نوع الهدف وقراءة الأسهم...",
-                                                    "Detecting target type & reading arrows..."
+                                                    "جاري التحليل بدون نت وتحديد نوع الهدف والأسهم...",
+                                                    "Analyzing offline: detecting target & arrows..."
                                                 ),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = Color.White,

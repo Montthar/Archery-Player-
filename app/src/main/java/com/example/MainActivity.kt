@@ -98,7 +98,7 @@ import com.example.ui.screens.StatsScreen
 import com.example.ui.screens.TimerScreen
 import com.example.ui.theme.ArcheryPlayerTheme
 import com.example.ui.theme.BarlowCondensedFontFamily
-import com.example.util.FirebaseScopeTargetAnalyzer
+import com.example.util.OfflineScopeTargetAnalyzer
 import com.example.util.ScorePdfExporter
 import com.example.util.WhistleSoundPlayer.WhistleType
 import com.example.util.configureAppCheck
@@ -444,7 +444,7 @@ private fun ArcheryAppShell(
                         )
                         AppTab.SCOPE -> {
                             val scopeAnalyzer = remember(appSettings.appLanguage) {
-                                FirebaseScopeTargetAnalyzer { appSettings.appLanguage }
+                                OfflineScopeTargetAnalyzer { appSettings.appLanguage }
                             }
                             ScopeScreen(
                                 players = playersList,
